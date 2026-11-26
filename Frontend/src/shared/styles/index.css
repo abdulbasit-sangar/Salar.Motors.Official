@@ -1,0 +1,544 @@
+/* Fonts are loaded once, in index.html (Inter only — spec requirement #7).
+   This file previously ALSO imported Bricolage Grotesque + Inter + IBM
+   Plex Mono here, duplicating and conflicting with index.html's link tag —
+   removed as dead/duplicate font configuration (spec requirement #11). */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --header-h: 76px;
+
+    /* Single font token behind Tailwind's font-display/body/mono. RTL
+       languages swap it below; Inter stays the fallback for Latin runs
+       (vehicle names, VINs, prices) inside RTL text. */
+    --font-sans: "Inter", sans-serif;
+
+    /* Bright automotive-glass palette. Names are kept stable so every
+       screen that already references these tokens updates together. */
+    --color-graphite-50: #fdfcfa;
+    --color-graphite-100: #f1eee7;
+    --color-graphite-800: #ede8dd;
+    --color-graphite-900: #f4f1ea;
+    --color-graphite-950: #faf9f6;
+    --color-steel: #e3ded2;
+    --color-ash: #5b6472;
+    --color-bone: #14161b;
+    --color-brass: #b8863a;
+    --color-brass-light: #d9ad68;
+    --color-brass-dark: #8c6423;
+    --color-danger: #c1493d;
+    --color-signal: #2f8f7a;
+
+    --bg: #ffffff;
+    --surface: var(--color-graphite-900);
+    --surface-800: var(--color-graphite-800);
+    --surface-muted: var(--color-graphite-900);
+    --border: var(--color-steel);
+    --text: var(--color-bone);
+    --muted: var(--color-ash);
+    --accent: var(--color-brass);
+    --accent-light: var(--color-brass-light);
+    --accent-dark: var(--color-brass-dark);
+    --danger: var(--color-danger);
+    --signal: var(--color-signal);
+    --card-bg: #ffffff;
+    --card-text: #14161b;
+    --card-muted: #5b6472;
+    --card-border: #e9e5da;
+    --section-light: #ffffff;
+    --section-light-text: #14161b;
+    --section-light-muted: #5b6472;
+
+    /* Bright glassmorphism surfaces — used sparingly (navbar, search,
+       filters, floating panels, modals), never as a whole-page treatment. */
+    --glass-bg: rgba(255, 255, 255, 0.62);
+    --glass-bg-strong: rgba(255, 255, 255, 0.8);
+    --glass-border: rgba(255, 255, 255, 0.75);
+    --glass-shadow: 0 8px 28px -12px rgba(20, 22, 27, 0.15);
+    --glass-blur: blur(20px) saturate(160%);
+
+    color-scheme: light;
+  }
+
+  /* ── Dark mode ──────────────────────────────────────────────────────────
+     Every color on the site resolves through these variables (Tailwind
+     tokens, component classes and the !important utilities below), so
+     flipping `data-theme="dark"` on <html> recolors the whole app with
+     zero component changes. Values stay in the existing palette language:
+     deep warm charcoal + brass accent. */
+  html[data-theme="dark"] {
+    color-scheme: dark;
+
+    --color-graphite-50: #1d2129;
+    --color-graphite-100: #232833;
+    --color-graphite-800: #2a303c;
+    --color-graphite-900: #1b1f27;
+    --color-graphite-950: #121419;
+    --color-steel: #2e3542;
+    --color-ash: #9aa4b5;
+    --color-bone: #f1eee7;
+    --color-brass: #c99a4a;
+    --color-brass-light: #e2ba72;
+    --color-brass-dark: #d9ad68;
+    --color-danger: #d45f52;
+    --color-signal: #3aa88f;
+
+    --bg: #121419;
+    --surface: #1b1f27;
+    --surface-800: #232833;
+    --surface-muted: #1b1f27;
+    --border: #2e3542;
+    --text: #f1eee7;
+    --muted: #9aa4b5;
+    --accent: #c99a4a;
+    --accent-light: #e2ba72;
+    --accent-dark: #d9ad68;
+    --danger: #d45f52;
+    --signal: #3aa88f;
+    --card-bg: #1a1e25;
+    --card-text: #f1eee7;
+    --card-muted: #9aa4b5;
+    --card-border: #2a303c;
+    --section-light: #16191f;
+    --section-light-text: #f1eee7;
+    --section-light-muted: #9aa4b5;
+
+    --glass-bg: rgba(22, 25, 31, 0.62);
+    --glass-bg-strong: rgba(22, 25, 31, 0.82);
+    --glass-border: rgba(255, 255, 255, 0.12);
+    --glass-shadow: 0 8px 28px -12px rgba(0, 0, 0, 0.55);
+    --glass-blur: blur(20px) saturate(160%);
+  }
+
+  html[data-theme="dark"] ::selection {
+    /* Brass selection background needs dark text even when the ink token
+       flips light in dark mode. */
+    color: #14161b;
+  }
+
+  * {
+    @apply border-steel;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    transition:
+      background-color 220ms ease,
+      color 220ms ease,
+      border-color 220ms ease;
+  }
+
+  ::selection {
+    background-color: var(--accent);
+    color: var(--color-bone);
+  }
+
+  /* Visible keyboard focus everywhere — never suppressed */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-display tracking-tight;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--bg);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #3a4350;
+  }
+}
+
+@layer components {
+  .tag-shape {
+    clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+  }
+
+  .tag-shape-sm {
+    clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+  }
+
+  .container-page {
+    @apply mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:px-8;
+  }
+    /* Wider, centered page container for vehicle listing tabs */
+  .container-listing {
+    @apply mx-auto w-full max-w-[1680px] px-4 sm:px-5 lg:px-6;
+  }
+
+  /* Hides the scrollbar on swipeable rows (still scrollable). */
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .field-label {
+    @apply block text-xs font-semibold uppercase tracking-wider text-ash mb-1.5;
+  }
+
+  .section-eyebrow {
+    @apply font-mono text-xs uppercase tracking-[0.2em] text-brass mb-3;
+  }
+
+  .section-title {
+    @apply font-display text-3xl sm:text-4xl lg:text-5xl font-bold text-bone leading-tight;
+  }
+
+  .section-subtitle {
+    @apply text-ash text-base sm:text-lg leading-relaxed mt-4 max-w-2xl;
+  }
+
+  .card-light {
+    background-color: var(--card-bg);
+    border: 1px solid var(--card-border);
+    color: var(--card-text);
+  }
+
+  .hover-lift {
+    @apply transition-all duration-300 ease-out;
+  }
+
+  .hover-lift:hover {
+    transform: translateY(-2px);
+    box-shadow:
+      0 6px 20px rgba(20, 22, 27, 0.08),
+      0 1px 4px rgba(20, 22, 27, 0.04);
+  }
+
+  /* Bright, clear glassmorphism — reserved for floating/overlay surfaces:
+     navbar, search, filter panels, hero info cards, modals. */
+  .glass-panel {
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+  }
+
+  .glass-panel-strong {
+    background: var(--glass-bg-strong);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+  }
+
+  .glass-nav {
+    background: rgba(255, 255, 255, 0.72);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+    border-bottom: 1px solid rgba(20, 22, 27, 0.06);
+  }
+
+  /* Dashboard-chip: small glass pill used for vehicle spec/meta data —
+     the recurring motif tying the automotive instrument-panel feel
+     into the bright glass language. */
+  .chip-glass {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium;
+    background: rgba(255, 255, 255, 0.7);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(20, 22, 27, 0.07);
+    color: var(--card-text);
+  }
+
+  .chip-dark {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium;
+    background: rgba(20, 22, 27, 0.55);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #fdfcfa;
+  }
+}
+
+@layer utilities {
+  .bg-graphite-950 {
+    background-color: var(--color-graphite-950) !important;
+  }
+  .bg-graphite-900 {
+    background-color: var(--color-graphite-900) !important;
+  }
+  .bg-graphite-800 {
+    background-color: var(--color-graphite-800) !important;
+  }
+  .bg-graphite-100 {
+    background-color: var(--color-graphite-100) !important;
+  }
+  .bg-graphite-50 {
+    background-color: var(--color-graphite-50) !important;
+  }
+  .border-steel {
+    border-color: var(--color-steel) !important;
+  }
+  .text-bone {
+    color: var(--color-bone) !important;
+  }
+  .text-ash {
+    color: var(--color-ash) !important;
+  }
+  .text-brass {
+    color: var(--color-brass) !important;
+  }
+  .bg-brass {
+    background-color: var(--color-brass) !important;
+  }
+  .bg-brass-light {
+    background-color: var(--color-brass-light) !important;
+  }
+  .bg-brass-dark {
+    background-color: var(--color-brass-dark) !important;
+  }
+  .border-brass {
+    border-color: var(--color-brass) !important;
+  }
+  .bg-danger {
+    background-color: var(--color-danger) !important;
+  }
+  .text-danger {
+    color: var(--color-danger) !important;
+  }
+  .border-danger {
+    border-color: var(--color-danger) !important;
+  }
+  .text-graphite-950 {
+    /* Semantically this class is used app-wide as "dark text on the
+       brass/accent background" (buttons, step badges). It intentionally
+       resolves to the ink token, not --color-graphite-950 itself, so
+       accent-colored surfaces keep readable contrast. */
+    color: var(--color-bone) !important;
+  }
+  .bg-section-light {
+    background-color: var(--section-light) !important;
+  }
+  .text-section-light {
+    color: var(--section-light-text) !important;
+  }
+  .text-section-light-muted {
+    color: var(--section-light-muted) !important;
+  }
+  .bg-card {
+    background-color: var(--card-bg) !important;
+  }
+  .text-card {
+    color: var(--card-text) !important;
+  }
+  .text-card-muted {
+    color: var(--card-muted) !important;
+  }
+  .border-card {
+    border-color: var(--card-border) !important;
+  }
+}
+
+/* ── Dark-mode surface overrides ─────────────────────────────────────────
+   Everything above flips through variables. This block covers the small
+   set of hardcoded light colors used in the codebase:
+   - bg-white / bg-white/70 are light *surfaces* (footer, sidebar, inputs,
+     sheets) → dark surfaces. Photo-overlay buttons use bg-white/75,
+     bg-white/15, bg-white/10 and are intentionally left untouched.
+   - text-white / bg-black/* sit over photos or dark overlays → untouched.
+   - Admin hardcoded hexes → their dark equivalents. */
+@layer utilities {
+  /* Dark text on the brass/accent background must stay dark even when the
+     ink token itself flips light — otherwise brass buttons lose contrast. */
+  html[data-theme="dark"] .text-graphite-950 {
+    color: #14161b !important;
+  }
+  html[data-theme="dark"] .glass-nav {
+    background: rgba(18, 20, 25, 0.72);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  html[data-theme="dark"] .chip-glass {
+    background: rgba(30, 34, 43, 0.7);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  /* Hero — dark mode: darker glass search panel + dimmed background photo.
+     Hook classes live in HeroSection.jsx / HeroSearchBar.jsx; light mode
+     keeps the existing Tailwind classes untouched. */
+  .hero-bg-img {
+    transition: filter 350ms ease;
+  }
+  html[data-theme="dark"] .hero-bg-img {
+    filter: brightness(0.7) saturate(0.92);
+  }
+  html[data-theme="dark"] .hero-shade-base {
+    background-color: rgb(0 0 0 / 0.42);
+  }
+  html[data-theme="dark"] .hero-shade-side {
+    background-image: linear-gradient(to right, rgb(0 0 0 / 0.5), transparent 55%, rgb(0 0 0 / 0.3));
+  }
+  html[data-theme="dark"] .hero-shade-top {
+    background-image: linear-gradient(to bottom, rgb(0 0 0 / 0.45), transparent 42%);
+  }
+ /* Dark mode: hero search panel becomes a solid dark card like the rest of the site */
+/* Dark mode: hero search panel uses the same dark glass as the navbar */
+html[data-theme="dark"] .hero-search-glass,
+html[data-theme="dark"] section[aria-label] > div[class*="rounded-2xl"] {
+  background: rgba(18, 20, 25, 0.72);
+  border-color: rgb(255 255 255 / 0.08);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 12px 40px rgb(0 0 0 / 0.5);
+}
+
+
+  html[data-theme="dark"] .card-light {
+    box-shadow:
+      0 1px 3px rgba(0, 0, 0, 0.35),
+      0 4px 16px rgba(0, 0, 0, 0.3);
+  }
+  html[data-theme="dark"] .hover-lift:hover {
+    box-shadow:
+      0 6px 20px rgba(0, 0, 0, 0.35),
+      0 1px 4px rgba(0, 0, 0, 0.2);
+  }
+  html[data-theme="dark"] .bg-white {
+    background-color: var(--card-bg) !important;
+  }
+  html[data-theme="dark"] .bg-white\/70 {
+    background-color: rgb(26 30 37 / 0.7) !important;
+  }
+  html[data-theme="dark"] .bg-white\/90 {
+    background-color: rgb(26 30 37 / 0.9) !important;
+  }
+  html[data-theme="dark"] .bg-white\/80 {
+    background-color: rgb(26 30 37 / 0.8) !important;
+  }
+  html[data-theme="dark"] .hover\:bg-white:hover {
+    background-color: var(--color-graphite-800) !important;
+  }
+  /* Outline buttons (Button.jsx primary variant + converted gold CTAs):
+     their hover/active fill uses brass/10 and brass/20, which the
+     !important .bg-white override above would otherwise kill in dark mode.
+     Dark brass #c99a4a = rgb(201 154 74). Inert unless those classes exist. */
+  html[data-theme="dark"] .hover\:bg-brass\/10:hover {
+    background-color: rgb(201 154 74 / 0.1) !important;
+  }
+  html[data-theme="dark"] .active\:bg-brass\/20:active {
+    background-color: rgb(201 154 74 / 0.2) !important;
+  }
+  html[data-theme="dark"] .bg-\[\#F7F6F3\] {
+    background-color: var(--bg) !important;
+  }
+  html[data-theme="dark"] .bg-\[\#FDFCFA\] {
+    background-color: var(--card-bg) !important;
+  }
+  html[data-theme="dark"] .bg-\[\#F8F7F4\] {
+    background-color: var(--surface) !important;
+  }
+  html[data-theme="dark"] .border-\[\#E9E6DF\],
+  html[data-theme="dark"] .border-\[\#E9E3D7\],
+  html[data-theme="dark"] .border-\[\#EEECE6\],
+  html[data-theme="dark"] .border-\[\#EAE7E0\] {
+    border-color: var(--card-border) !important;
+  }
+  html[data-theme="dark"] .text-\[\#33332D\],
+  html[data-theme="dark"] .text-\[\#45443D\],
+  html[data-theme="dark"] .text-\[\#625F56\],
+  html[data-theme="dark"] .text-\[\#252722\] {
+    color: var(--text) !important;
+  }
+  html[data-theme="dark"] .hover\:bg-\[\#FAF9F6\]:hover,
+  html[data-theme="dark"] .hover\:bg-\[\#F3F0E9\]:hover,
+  html[data-theme="dark"] .hover\:bg-\[\#F5F3EE\]:hover {
+    background-color: var(--color-graphite-800) !important;
+  }
+  html[data-theme="dark"] .hover\:text-\[\#252722\]:hover {
+    color: var(--text) !important;
+  }
+  html[data-theme="dark"] .hover\:bg-red-50:hover {
+    background-color: rgb(212 95 82 / 0.12) !important;
+  }
+  html[data-theme="dark"] .hover\:text-red-700:hover {
+    color: #e08a7d !important;
+  }
+  html[data-theme="dark"] .text-\[\#A18A60\],
+  html[data-theme="dark"] .text-\[\#87632C\] {
+    color: var(--accent-light) !important;
+  }
+  html[data-theme="dark"] .bg-\[\#F3EBDD\] {
+    background-color: rgb(201 154 74 / 0.15) !important;
+  }
+  html[data-theme="dark"] .border-\[\#E8D9BC\] {
+    border-color: rgb(201 154 74 / 0.35) !important;
+  }
+}
+
+/* Added to <html> for ~350ms while the theme flips (see theme.js) so every
+   surface cross-fades smoothly instead of snapping. */
+html.theme-transition,
+html.theme-transition *,
+html.theme-transition *::before,
+html.theme-transition *::after {
+  transition:
+    background-color 220ms ease,
+    color 220ms ease,
+    border-color 220ms ease,
+    fill 220ms ease,
+    stroke 220ms ease !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+
+/* ── RTL (Pashto / Dari) ─────────────────────────────────────────────────────
+   Direction itself comes from <html dir>, set by src/i18n on every language
+   change. Layout flips through flex/grid + Tailwind logical utilities; this
+   block only covers what cannot be expressed per component. */
+@layer base {
+  html[dir="rtl"] {
+    --font-sans: "Noto Sans Arabic", "Inter", system-ui, sans-serif;
+  }
+
+  /* Letter-spacing and forced uppercase are Latin typographic devices. In
+     Arabic script, tracking pulls connected letters apart and breaks words,
+     so both are neutralised for every element under RTL. */
+  html[dir="rtl"] *,
+  html[dir="rtl"] *::before,
+  html[dir="rtl"] *::after {
+    letter-spacing: normal !important;
+    text-transform: none !important;
+  }
+
+  /* Keep inline numeric/identifier text (phones, VINs, URLs, emails) in
+     left-to-right order even inside right-to-left sentences. */
+  .ltr-isolate {
+    unicode-bidi: isolate;
+    direction: ltr;
+  }
+}

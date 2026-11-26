@@ -1,0 +1,98 @@
+{
+  "a11y": { "skipToContent": "Skip to content" },
+  "actions": {
+    "backToHome": "Back to Home",
+    "close": "Close",
+    "reload": "Reload the page",
+    "tryAgain": "Try again",
+    "viewAll": "View all"
+  },
+  "carCard": {
+    "nextImage": "View next image",
+    "previousImage": "View previous image"
+  },
+  "carRow": {
+    "defaultLabel": "Vehicles",
+    "scrollNext": "Scroll {{label}} forward",
+    "scrollPrevious": "Scroll {{label}} back"
+  },
+  "emptyState": { "title": "Nothing here yet" },
+  "errorBoundary": {
+    "description": "The page hit an unexpected error. Reloading usually fixes it.",
+    "title": "Something broke"
+  },
+  "errorState": {
+    "description": "Something went wrong on our end. Try again in a moment.",
+    "title": "Couldn't load this"
+  },
+  "favorites": {
+    "add": "Add to favorites",
+    "remove": "Remove from favorites",
+    "updateError": "Couldn't update favorites."
+  },
+  "features": {
+    "selectedCount": "{{count}} selected",
+    "title": "Features",
+    "vehicleFeatures": "Vehicle Features"
+  },
+  "language": { "label": "Language" },
+  "meta": {
+    "description": "SalarMotors is a trusted marketplace for verified imported vehicles. Browse, compare, and find quality cars with confidence.",
+    "title": "SalarMotors | Premium Imported Vehicle Marketplace"
+  },
+  "notFound": {
+    "description": "There's no listing or page at this address. It may have been moved, hidden, or never existed.",
+    "title": "Route Not Found"
+  },
+  "pagination": {
+    "label": "Pagination",
+    "next": "Next page",
+    "pageOf": "Page {{page}} of {{total}}",
+    "previous": "Previous page"
+  },
+  "search": {
+    "label": "Search cars by brand, model, or location",
+    "placeholder": "Search brand, model, or location…",
+    "submit": "Search"
+  },
+  "sections": {
+    "noListingsMessage": "No listings match this section yet.",
+    "noListingsTitle": "No listings yet"
+  },
+  "select": {
+    "any": "Any",
+    "loading": "Loading…",
+    "noMatches": "No matches",
+    "search": "Search"
+  },
+  "seller": {
+    "call": "Call Seller",
+    "title": "Seller Information",
+    "whatsapp": "WhatsApp Seller"
+  },
+  "sold": { "label": "Sold", "srLabel": "This vehicle has been sold" },
+  "sort": {
+    "aria": "Sort listings",
+    "label": "Sort",
+    "prefix": "Sort: {{label}}"
+  },
+  "status": {
+    "loading": "Loading",
+    "offline": "You're offline — some content may not load until your connection is back."
+  },
+  "toast": { "dismiss": "Dismiss notification", "region": "Notifications" },
+  "uploader": {
+    "badFormat": "“{{name}}” isn't a supported format. Use JPEG, PNG, or WEBP.",
+    "cover": "Cover",
+    "drop": "Drop images here, or click to browse",
+    "hint": "(up to {{max}}, JPEG/PNG/WEBP, 5MB each)",
+    "maxTotal": "Maximum {{max}} images per listing — only the first {{capacity}} were kept.",
+    "maxWithExisting": "Maximum {{max}} images per listing — it already has {{existing}}, so only {{capacity}} more can be added.",
+    "photos": "Photos",
+    "previewAlt": "Upload preview {{index}}",
+    "ready": "Images are ready to upload.",
+    "removeImage": "Remove image {{index}}",
+    "status": "{{selected}} selected · {{remaining}} more can be added",
+    "tooBig": "“{{name}}” is over 5MB."
+  }
+}
