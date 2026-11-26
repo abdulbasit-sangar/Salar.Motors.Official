@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { requireSetupToken } from "../middlewares/setup.middleware.js";
+
 import {
   loginAdmin,
   logoutAdmin,
@@ -12,7 +13,12 @@ import {
   verifyResetOtp,
   resetPassword,
 } from "../controllers/auth.controller.js";
-import { verifyJWT, requireRole } from "../middlewares/auth.middleware.js";
+
+import {
+  verifyJWT,
+  requireRole,
+} from "../middlewares/auth.middleware.js";
+
 import {
   validateLogin,
   validateRegister,
@@ -21,6 +27,7 @@ import {
   validateVerifyOtp,
   validateResetPassword,
 } from "../validators/auth.validator.js";
+
 import {
   authLimiter,
   otpRequestLimiter,
@@ -33,25 +40,89 @@ import {
 
 const router = Router();
 
+// Return the CSRF token to the frontend.
+// csrfProtection runs globally before this route.
 router.get("/csrf", (req, res) => {
-  res.status(204).end();
+  res.set("Cache-Control", "no-store");
+  res.status(200).json({
+    success: true,
+    csrfToken: req.csrfToken,
+  });
 });
 
-// SECURITY FIX: Admin registration now has its own limiter, and
-// refresh / reset-password previously had none.
-router.post("/register", adminRegisterLimiter, requireSetupToken, validateRegister, registerAdmin);
-router.post("/login", authLimiter, validateLogin, loginAdmin);
-router.post("/refresh", refreshLimiter, refreshAccessToken);
+// Admin registration
+router.post(
+  "/register",
+  adminRegisterLimiter,
+  requireSetupToken,
+  validateRegister,
+  registerAdmin,
+);
 
-router.post("/forgot-password", otpRequestLimiter, validateForgotPassword, forgotPassword);
-router.post("/resend-otp", otpResendLimiter, validateForgotPassword, resendOtp);
-router.post("/verify-reset-otp", otpVerifyLimiter, validateVerifyOtp, verifyResetOtp);
-router.post("/reset-password", resetPasswordLimiter, validateResetPassword, resetPassword);
+// Admin login
+router.post(
+  "/login",
+  authLimiter,
+  validateLogin,
+  loginAdmin,
+);
 
-// SESSION ISOLATION: logout/me are strictly superadmin-only. Managers use
-// POST /api/managers/logout and GET /api/managers/me instead.
-router.post("/logout", verifyJWT, requireRole("superadmin"), logoutAdmin);
-router.get("/me", verifyJWT, requireRole("superadmin"), getMe);
-router.patch("/change-password", verifyJWT, validateChangePassword, changePassword);
+// Refresh session
+router.post(
+  "/refresh",
+  refreshLimiter,
+  refreshAccessToken,
+);
+
+// Password recovery
+router.post(
+  "/forgot-password",
+  otpRequestLimiter,
+  validateForgotPassword,
+  forgotPassword,
+);
+
+router.post(
+  "/resend-otp",
+  otpResendLimiter,
+  validateForgotPassword,
+  resendOtp,
+);
+
+router.post(
+  "/verify-reset-otp",
+  otpVerifyLimiter,
+  validateVerifyOtp,
+  verifyResetOtp,
+);
+
+router.post(
+  "/reset-password",
+  resetPasswordLimiter,
+  validateResetPassword,
+  resetPassword,
+);
+
+// Superadmin-only routes
+router.post(
+  "/logout",
+  verifyJWT,
+  requireRole("superadmin"),
+  logoutAdmin,
+);
+
+router.get(
+  "/me",
+  verifyJWT,
+  requireRole("superadmin"),
+  getMe,
+);
+
+router.patch(
+  "/change-password",
+  verifyJWT,
+  validateChangePassword,
+  changePassword,
+);
 
 export default router;
