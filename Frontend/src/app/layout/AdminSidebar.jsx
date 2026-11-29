@@ -94,7 +94,7 @@ export const AdminSidebar = ({ onNavigate }) => {
       aria-label={t("admin.navigation", {
         defaultValue: "Admin navigation",
       })}
-      className="flex flex-col gap-1.5 p-3"
+      className="flex flex-col gap-1.5"
     >
       {links.map(({ to, labelKey, end = true, icon: Icon }) => (
         <NavLink

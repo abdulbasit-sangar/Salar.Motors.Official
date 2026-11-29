@@ -42,6 +42,8 @@
     "manageListings": "Manage Listings",
     "createListing": "Create Listing",
     "profile": "Profile",
-    "managers": "Managers"
+    "managers": "Managers",
+    "viewSite": "View site",
+    "panel": "Admin Panel"
   }
 }

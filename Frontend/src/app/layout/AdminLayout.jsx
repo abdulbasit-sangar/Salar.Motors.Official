@@ -1,7 +1,6 @@
-
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, Outlet, useNavigate } from "react-router-dom";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth, loginPathForRole } from "../../store/auth/AuthContext.jsx";
 import { useToast } from "../../store/ui/ToastContext.jsx";
 import { AdminSidebar } from "./AdminSidebar.jsx";
@@ -9,18 +8,45 @@ import { SkipToContent } from "../../shared/components/SkipToContent.jsx";
 import { OfflineBanner } from "../../shared/components/OfflineBanner.jsx";
 import logo from "../../assets/salarmotors.svg";
 import { useEscapeKey } from "../../shared/hooks/useEscapeKey.js";
-import { MenuIcon, CloseIcon } from "../../shared/components/icons.jsx";
+import { MenuIcon, CloseIcon, EyeIcon } from "../../shared/components/icons.jsx";
 import { LanguageSwitcher } from "../../shared/components/LanguageSwitcher.jsx";
 import { ThemeToggle } from "../../shared/components/ThemeToggle.jsx";
+import { areaPath } from "../../shared/utils/areaPath.js";
 
+// The desktop sidebar is fixed (h-dvh, no scroll): it stays put while the
+// page content scrolls beside it. The main column is offset by the same
+// width (md:ps-64 / lg:ps-[272px]) so nothing slides underneath it.
+// The mobile drawer is an overlay, so it keeps its own scroll — that is
+// the only scrollable navigation left, and only on small screens.
 export const AdminLayout = () => {
   const { t } = useTranslation("layout");
+  const { t: tAdmin } = useTranslation("admin");
+  const { t: tOptions } = useTranslation("options");
   const { admin, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const toast = useToast();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEscapeKey(() => setDrawerOpen(false), drawerOpen);
+
+  // Page title for the top bar, derived from the current admin route so
+  // the header always names the section the admin is looking at.
+  const relativePath =
+    location.pathname.replace(/^\/(admin|manager)/, "") || "/dashboard";
+  let pageTitle = t("admin.panel");
+  if (relativePath === "/dashboard") pageTitle = t("admin.dashboard");
+  else if (relativePath === "/listings") pageTitle = t("admin.manageListings");
+  else if (relativePath === "/listings/create")
+    pageTitle = t("admin.createListing");
+  else if (/^\/listings\/[^/]+\/edit$/.test(relativePath))
+    pageTitle = tAdmin("edit.title");
+  else if (relativePath === "/profile") pageTitle = t("admin.profile");
+  else if (relativePath === "/managers") pageTitle = t("admin.managers");
+
+  const roleLabel = tOptions(`role.${admin?.role}`, {
+    defaultValue: "Admin",
+  });
 
   const handleLogout = async () => {
     // Capture the role BEFORE logout() clears the session: each role
@@ -40,18 +66,38 @@ export const AdminLayout = () => {
     "hover:bg-red-50 hover:text-red-700 focus-visible:outline-none " +
     "focus-visible:ring-2 focus-visible:ring-brass focus-visible:ring-offset-2";
 
+  const userChip = (
+    <>
+      <div
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E8D9BC] bg-[#F3EBDD] text-sm font-bold text-[#87632C]"
+        aria-hidden="true"
+      >
+        {(admin?.username || admin?.email || "A").trim().charAt(0).toUpperCase()}
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold text-[#302F2A]">
+          {admin?.username || "Admin"}
+        </p>
+        <p className="mt-0.5 truncate text-xs text-[#858176]">
+          {admin?.email}
+        </p>
+      </div>
+    </>
+  );
+
   return (
     <div className="flex min-h-screen min-h-dvh bg-[#F7F6F3] text-[#252722]">
       <SkipToContent />
 
-      {/* Desktop sidebar */}
+      {/* Desktop sidebar — fixed, full height, never scrolls */}
       <aside
-        className="relative z-20 hidden w-64 shrink-0 flex-col border-e border-[#E9E6DF] bg-white md:flex lg:w-[272px]"
+        className="fixed inset-y-0 start-0 z-40 hidden h-dvh w-64 flex-col overflow-hidden border-e border-[#E9E6DF] bg-white md:flex lg:w-[272px]"
         aria-label={t("admin.navigation")}
       >
         <Link
           to="/"
-          className="flex h-[76px] shrink-0 items-center border-b border-[#EEECE6] px-6 transition-colors hover:bg-[#FAF9F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brass"
+          className="flex h-16 shrink-0 items-center border-b border-[#EEECE6] px-6 transition-colors hover:bg-[#FAF9F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brass"
         >
           <img
             src={logo}
@@ -60,30 +106,13 @@ export const AdminLayout = () => {
           />
         </Link>
 
-        <div className="flex-1 overflow-y-auto overscroll-contain px-2 py-5">
+        <div className="min-h-0 flex-1 px-3 py-4">
           <AdminSidebar />
         </div>
 
         <div className="shrink-0 border-t border-[#E9E6DF] bg-white p-3">
           <div className="mb-2 flex min-w-0 items-center gap-3 rounded-xl bg-[#F8F7F4] p-3">
-            <div
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E8D9BC] bg-[#F3EBDD] text-sm font-bold text-[#87632C]"
-              aria-hidden="true"
-            >
-              {(admin?.username || admin?.email || "A")
-                .trim()
-                .charAt(0)
-                .toUpperCase()}
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-[#302F2A]">
-                {admin?.username || "Admin"}
-              </p>
-              <p className="mt-0.5 truncate text-xs text-[#858176]">
-                {admin?.email}
-              </p>
-            </div>
+            {userChip}
           </div>
 
           <button
@@ -140,7 +169,7 @@ export const AdminLayout = () => {
               : "ltr:-translate-x-full rtl:translate-x-full"
           }`}
         >
-          <div className="flex h-[76px] shrink-0 items-center justify-between border-b border-[#E9E6DF] px-5">
+          <div className="flex h-16 shrink-0 items-center justify-between border-b border-[#E9E6DF] px-5">
             <Link
               to="/"
               onClick={closeDrawer}
@@ -171,24 +200,7 @@ export const AdminLayout = () => {
 
           <div className="shrink-0 border-t border-[#E9E6DF] bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <div className="mb-2 flex min-w-0 items-center gap-3 rounded-xl bg-[#F8F7F4] p-3">
-              <div
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E8D9BC] bg-[#F3EBDD] text-sm font-bold text-[#87632C]"
-                aria-hidden="true"
-              >
-                {(admin?.username || admin?.email || "A")
-                  .trim()
-                  .charAt(0)
-                  .toUpperCase()}
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-[#302F2A]">
-                  {admin?.username || "Admin"}
-                </p>
-                <p className="mt-0.5 truncate text-xs text-[#858176]">
-                  {admin?.email}
-                </p>
-              </div>
+              {userChip}
             </div>
 
             <button
@@ -216,9 +228,10 @@ export const AdminLayout = () => {
         </aside>
       </div>
 
-      {/* Main content column */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-[68px] shrink-0 items-center justify-between border-b border-[#E9E6DF] bg-white/90 px-4 backdrop-blur-xl sm:px-6 md:h-[76px] md:px-8">
+      {/* Main content column — offset by the fixed sidebar width */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col md:ps-64 lg:ps-[272px]">
+        {/* Admin top bar — one clean row: section title, role, actions */}
+        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[#E9E6DF] bg-white px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -226,35 +239,60 @@ export const AdminLayout = () => {
               aria-label={t("nav.openMenu")}
               aria-controls="admin-mobile-navigation"
               aria-expanded={drawerOpen}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#EAE7E0] bg-white text-[#45443D] transition-colors hover:bg-[#F5F3EE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass md:hidden"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#EAE7E0] bg-white text-[#45443D] transition-colors hover:bg-[#F5F3EE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass md:hidden"
             >
               <MenuIcon className="h-5 w-5" />
             </button>
 
-            <Link
-              to="/"
-              className="flex min-w-0 items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass md:hidden"
-            >
-              <img
-                src={logo}
-                alt={t("nav.logoAlt")}
-                className="h-8 w-auto max-w-[150px] object-contain object-left"
-              />
-            </Link>
+            <h1 className="truncate text-base font-semibold text-[#252722] sm:text-lg">
+              {pageTitle}
+            </h1>
 
-            <div className="hidden min-w-0 md:block">
-              <p className="truncate text-[10px] font-bold uppercase tracking-[0.2em] text-[#A18A60]">
-                {admin?.username || "Admin"}
-              </p>
-              <p className="mt-1 text-sm font-semibold text-[#33332D]">
-                {t("admin.navigation")}
-              </p>
-            </div>
+            <span className="hidden shrink-0 rounded-full border border-[#E8D9BC] bg-[#F7F0E4] px-2.5 py-1 text-[11px] font-semibold text-[#80551F] sm:inline-flex">
+              {roleLabel}
+            </span>
           </div>
 
-          <div className="ms-3 flex min-w-0 items-center">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <Link
+              to="/"
+              className="hidden h-10 items-center gap-2 rounded-lg border border-[#EAE7E0] bg-white px-3 text-sm font-medium text-[#45443D] transition-colors hover:bg-[#F5F3EE] hover:text-[#252722] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass md:inline-flex"
+            >
+              <EyeIcon className="h-4 w-4 text-current" aria-hidden="true" />
+              {t("admin.viewSite")}
+            </Link>
+
+            <span
+              aria-hidden="true"
+              className="mx-1 hidden h-6 w-px bg-[#E9E6DF] md:block"
+            />
+
             <ThemeToggle />
             <LanguageSwitcher tone="light" />
+
+            <span
+              aria-hidden="true"
+              className="mx-1 hidden h-6 w-px bg-[#E9E6DF] sm:block"
+            />
+
+            <Link
+              to={areaPath(admin?.role, "/profile")}
+              className="flex min-w-0 items-center gap-2.5 rounded-lg p-1 pe-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass"
+              aria-label={admin?.username || "Admin"}
+            >
+              <span
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E8D9BC] bg-[#F3EBDD] text-sm font-bold text-[#87632C]"
+                aria-hidden="true"
+              >
+                {(admin?.username || admin?.email || "A")
+                  .trim()
+                  .charAt(0)
+                  .toUpperCase()}
+              </span>
+              <span className="hidden max-w-36 truncate text-sm font-semibold text-[#302F2A] lg:block">
+                {admin?.username || "Admin"}
+              </span>
+            </Link>
           </div>
         </header>
 

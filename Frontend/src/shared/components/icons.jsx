@@ -91,6 +91,8 @@ import {
   Hash,
   Sun,
   Moon,
+  Star,
+  Maximize,
 } from "lucide-react";
 
 const STROKE = 1.75;
@@ -168,6 +170,8 @@ export const CheckSquareIcon = colored(CheckSquare, "text-emerald-500");
 export const CameraIcon = colored(Camera, "text-sky-500");
 export const EditIcon = colored(Pencil, "text-blue-500");
 export const DeleteIcon = colored(Trash2, "text-red-500");
+export const StarIcon = colored(Star, "text-amber-500");
+export const MaximizeIcon = colored(Maximize, "text-slate-500");
 export const SaveIcon = colored(Save, "text-emerald-600");
 export const SettingsIcon = colored(Settings, "text-slate-500");
 export const AddImageIcon = colored(ImagePlus, "text-sky-500");

@@ -402,23 +402,20 @@ export default function ManageListingsPage() {
           {Array.from({ length: 5 }).map((_, index) => (
             <div
               key={index}
-              className="flex flex-col gap-4 rounded-2xl border border-card bg-card p-3 sm:p-4 lg:flex-row"
+              className="flex flex-wrap items-center gap-x-3 gap-y-3 rounded-2xl border border-card bg-card p-3 sm:flex-nowrap sm:gap-4 sm:p-4"
             >
-              <Skeleton className="aspect-[16/9] w-full rounded-xl sm:aspect-[16/7] lg:aspect-[4/3] lg:w-48 xl:w-56" />
+              <Skeleton className="h-20 w-24 shrink-0 rounded-xl sm:h-[84px] sm:w-28" />
 
-              <div className="flex min-w-0 flex-1 flex-col gap-3">
-                <Skeleton className="h-6 w-3/5 max-w-64" />
+              <div className="flex min-w-44 flex-1 flex-col gap-2">
+                <Skeleton className="h-5 w-3/5 max-w-64" />
                 <Skeleton className="h-4 w-2/5 max-w-40" />
-                <div className="flex flex-wrap gap-2">
-                  <Skeleton className="h-6 w-20 rounded-full" />
-                  <Skeleton className="h-6 w-20 rounded-full" />
-                  <Skeleton className="h-6 w-24 rounded-full" />
-                </div>
-                <div className="mt-1 flex flex-wrap gap-2 border-t border-card pt-3">
-                  <Skeleton className="h-9 w-20 rounded-lg" />
-                  <Skeleton className="h-9 w-20 rounded-lg" />
-                  <Skeleton className="h-9 w-24 rounded-lg" />
-                </div>
+                <Skeleton className="h-6 w-40 max-w-full rounded-sm" />
+              </div>
+
+              <div className="ms-auto hidden shrink-0 items-center gap-1.5 sm:flex">
+                <Skeleton className="h-10 w-10 rounded-lg" />
+                <Skeleton className="h-10 w-10 rounded-lg" />
+                <Skeleton className="h-10 w-10 rounded-lg" />
               </div>
             </div>
           ))}
