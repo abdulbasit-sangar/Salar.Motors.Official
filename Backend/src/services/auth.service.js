@@ -10,7 +10,11 @@ import {
 } from "../utils/otpUtils.js";
 import { sendPasswordResetOtpEmail } from "./email.service.js";
 
-const OTP_TTL_MS = 60 * 1000;
+// 10 minutes, not 60 seconds: the code is issued before the email is
+// sent, so delivery latency ate most of the old 60-second window and the
+// code was routinely expired on arrival. Matches the PasswordResetOtp
+// model's 600s TTL index and the email text.
+const OTP_TTL_MS = 10 * 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
 const MAX_RESET_ATTEMPTS = 5;
 const RESET_TOKEN_TTL_MS = 10 * 60 * 1000;

@@ -5,6 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useToast } from "../../../store/ui/ToastContext.jsx";
 import { Input } from "../../../shared/components/Input.jsx";
 import { Button } from "../../../shared/components/Button.jsx";
+import { EyeIcon, EyeOffIcon } from "../../../shared/components/icons.jsx";
 import {
   AuthShell,
   AuthHeading,
@@ -15,6 +16,7 @@ import {
 import {
   validateManagerRegisterForm,
   validateOtpForm,
+  validateForgotPasswordForm,
   hasErrors,
 } from "../../../shared/utils/validators.js";
 import { parseApiError } from "../../../services/api/client.js";
@@ -24,7 +26,7 @@ import {
   resendManagerVerificationOtp as apiResendManagerVerificationOtp,
 } from "../../../services/auth/authApi.js";
 
-const OTP_SECONDS = 60;
+const OTP_SECONDS = 600; // 10 minutes — matches the backend OTP lifetime.
 const RESEND_COOLDOWN_SECONDS = 60;
 
 // Manager/Sub-Admin RBAC — self-registration is a two-step flow: submit
@@ -36,7 +38,7 @@ export default function ManagerRegisterPage() {
   const toast = useToast();
   const navigate = useNavigate();
 
-  // step: "register" -> "verify" -> "done"
+  // step: "register" -> "verify" (then /manager/pending after the code checks out)
   const [step, setStep] = useState("register");
   const [form, setForm] = useState({
     username: "",
@@ -45,6 +47,12 @@ export default function ManagerRegisterPage() {
     confirmPassword: "",
   });
   const [otp, setOtp] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  // Shown when the manager already has an account (e.g. they closed the
+  // tab after registering) and needs a fresh code without re-registering.
+  const [showResend, setShowResend] = useState(false);
+  const [resendEmail, setResendEmail] = useState("");
 
   const [fieldErrors, setFieldErrors] = useState({});
   const [formError, setFormError] = useState(null);
@@ -92,8 +100,15 @@ export default function ManagerRegisterPage() {
 
     setSubmitting(true);
     try {
-      await apiRegisterManager(form);
-      toast.success(t("manager.created"));
+      const result = await apiRegisterManager(form);
+      // The account exists even when the email could not be sent
+      // (emailSent === false): still move to the verify step, where
+      // Resend OTP is available, instead of stranding the manager here.
+      if (result?.emailSent === false) {
+        toast.info(t("manager.emailNotSent"));
+      } else {
+        toast.success(t("manager.created"));
+      }
       setStep("verify");
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
     } catch (err) {
@@ -115,8 +130,16 @@ export default function ManagerRegisterPage() {
     setSubmitting(true);
     try {
       await apiVerifyManagerEmail({ email: form.email.trim().toLowerCase(), otp: otp.trim() });
-      setStep("done");
       toast.success(t("manager.verified"));
+      // Verified, but NOT active yet: a superadmin must activate the
+      // account first. Send the manager to the pending screen — the
+      // only thing they should see until activation — with their email
+      // so it can show a personal message (and survive a refresh).
+      sessionStorage.setItem("managerPendingEmail", form.email.trim().toLowerCase());
+      navigate("/manager/pending", {
+        replace: true,
+        state: { email: form.email.trim().toLowerCase() },
+      });
     } catch (err) {
       const parsed = parseApiError(err);
       setFormError(parsed.errors.length ? parsed.errors : [parsed.message]);
@@ -135,6 +158,35 @@ export default function ManagerRegisterPage() {
       setOtp("");
       setSecondsLeft(OTP_SECONDS);
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
+    } catch (err) {
+      const parsed = parseApiError(err);
+      setFormError(parsed.errors.length ? parsed.errors : [parsed.message]);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Already registered but never got (or lost) the code — e.g. the tab
+  // was closed after registering, or the email failed to send. The
+  // resend endpoint answers generically for any email, so this reveals
+  // nothing about which accounts exist; a real pending account gets a
+  // fresh code and moves straight to the verify step.
+  const handleResendEntry = async (e) => {
+    e.preventDefault();
+    const errors = validateForgotPasswordForm({ email: resendEmail });
+    setFieldErrors(errors);
+    setFormError(null);
+    if (hasErrors(errors)) return;
+
+    setSubmitting(true);
+    try {
+      const email = resendEmail.trim().toLowerCase();
+      await apiResendManagerVerificationOtp({ email });
+      setForm((prev) => ({ ...prev, email }));
+      toast.success(t("manager.resent"));
+      setStep("verify");
+      setResendCooldown(RESEND_COOLDOWN_SECONDS);
+      setShowResend(false);
     } catch (err) {
       const parsed = parseApiError(err);
       setFormError(parsed.errors.length ? parsed.errors : [parsed.message]);
@@ -172,40 +224,92 @@ export default function ManagerRegisterPage() {
                 onChange={updateField("email")}
                 error={fieldErrors.email}
               />
-              <Input
-                label={t("common.password")}
-                type="password"
-                autoComplete="new-password"
-                hint={
-                  !fieldErrors.password
-                    ? t("manager.passwordHint", { min: 8 })
-                    : undefined
-                }
-                required
-                value={form.password}
-                onChange={updateField("password")}
-                error={fieldErrors.password}
-              />
-              <Input
-                label={t("common.confirmPassword")}
-                type="password"
-                autoComplete="new-password"
-                required
-                value={form.confirmPassword}
-                onChange={updateField("confirmPassword")}
-                error={fieldErrors.confirmPassword}
-              />
+              <div className="relative">
+                <Input
+                  label={t("common.password")}
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  hint={
+                    !fieldErrors.password
+                      ? t("manager.passwordHint", { min: 8 })
+                      : undefined
+                  }
+                  required
+                  value={form.password}
+                  onChange={updateField("password")}
+                  error={fieldErrors.password}
+                  className="pe-12"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute end-3.5 top-[22px] h-11 flex items-center justify-center text-ash hover:text-bone transition-colors focus:outline-none"
+                  aria-label={showPassword ? t("common.hidePassword") : t("common.showPassword")}
+                >
+                  {showPassword ? <EyeOffIcon className="h-[18px] w-[18px]" /> : <EyeIcon className="h-[18px] w-[18px]" />}
+                </button>
+              </div>
+              <div className="relative">
+                <Input
+                  label={t("common.confirmPassword")}
+                  type={showConfirmPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  required
+                  value={form.confirmPassword}
+                  onChange={updateField("confirmPassword")}
+                  error={fieldErrors.confirmPassword}
+                  className="pe-12"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword((prev) => !prev)}
+                  className="absolute end-3.5 top-[22px] h-11 flex items-center justify-center text-ash hover:text-bone transition-colors focus:outline-none"
+                  aria-label={showConfirmPassword ? t("common.hidePassword") : t("common.showPassword")}
+                >
+                  {showConfirmPassword ? <EyeOffIcon className="h-[18px] w-[18px]" /> : <EyeIcon className="h-[18px] w-[18px]" />}
+                </button>
+              </div>
 
               <Button type="submit" variant="primary" className="w-full" loading={submitting}>
                 {t("manager.submit")}
               </Button>
             </form>
           </AuthCardPanel>
+          {showResend && (
+            <AuthCardPanel>
+              <form onSubmit={handleResendEntry} className="space-y-4" noValidate>
+                <AuthFormError messages={formError} />
+                <Input
+                  label={t("common.email")}
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={resendEmail}
+                  onChange={(e) => {
+                    setResendEmail(e.target.value);
+                    setFieldErrors((prev) => ({ ...prev, email: undefined }));
+                  }}
+                  error={fieldErrors.email}
+                />
+                <Button type="submit" variant="primary" className="w-full" loading={submitting}>
+                  {t("manager.resend")}
+                </Button>
+              </form>
+            </AuthCardPanel>
+          )}
           <AuthFootnote>
             {t("manager.alreadyVerified")}{" "}
             <Link to="/manager/login" className="text-brass-dark font-medium hover:underline">
               {t("manager.signIn")}
             </Link>
+            <br />
+            <button
+              type="button"
+              onClick={() => setShowResend((prev) => !prev)}
+              className="text-brass-dark font-medium hover:underline"
+            >
+              {t("manager.alreadyRegistered")}
+            </button>
           </AuthFootnote>
         </>
       )}
@@ -272,22 +376,6 @@ export default function ManagerRegisterPage() {
         </>
       )}
 
-      {step === "done" && (
-        <>
-          <AuthHeading
-            eyebrow={t("manager.eyebrow")}
-            title={t("manager.doneTitle")}
-            subtitle={t("manager.doneSubtitle")}
-          />
-          <Button
-            variant="primary"
-            className="w-full"
-            onClick={() => navigate("/manager/login", { replace: true })}
-          >
-            {t("manager.goToSignIn")}
-          </Button>
-        </>
-      )}
     </AuthShell>
   );
 }

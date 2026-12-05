@@ -1,0 +1,600 @@
+diff --git a/Backend/src/services/manager.service.js b/Backend/src/services/manager.service.js
+--- a/Backend/src/services/manager.service.js
++++ b/Backend/src/services/manager.service.js
+@@ -4,10 +4,17 @@
+ import { generateOtp, hashSecret, safeCompareHashes } from "../utils/otpUtils.js";
+ import { sendManagerVerificationOtpEmail } from "./email.service.js";
+ 
+-const OTP_TTL_MS = 60 * 1000;
++const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes - email delivery + typing time; matches the model's 600s TTL index.
+ const MAX_OTP_ATTEMPTS = 5;
+ 
+-const issueVerificationOtp = async (adminId, email, { swallowSendErrors }) => {
++// Sends a fresh verification code and reports whether the email went
++// out (true) or not (false). It never throws for a failed send:
++// registration creates the account first, so a throw here would strand
++// the manager on the register form, and a retry would hit the 409
++// duplicate-email error with no way to reach the verification step.
++// The caller reports the failure; the frontend moves to the verify
++// step, where Resend OTP is available.
++const issueVerificationOtp = async (adminId, email) => {
+   const otp = generateOtp();
+   const otpHash = hashSecret(otp);
+   const expiresAt = new Date(Date.now() + OTP_TTL_MS);
+@@ -24,14 +31,10 @@
+ 
+   try {
+     await sendManagerVerificationOtpEmail({ to: email, otp });
++    return true;
+   } catch (err) {
+     console.error(`Failed to send manager verification OTP email: ${err.message}`);
+-    if (!swallowSendErrors) {
+-      throw new ApiError(
+-        502,
+-        "Manager account created, but the verification email could not be sent. Please check the server's SMTP configuration and use \"Resend OTP\" once fixed.",
+-      );
+-    }
++    return false;
+   }
+ };
+ 
+@@ -43,10 +46,10 @@
+ // via PATCH /api/managers/:id/activate (already superadmin-only).
+ // Existing managers are unaffected: their isActive is already true.
+ export const registerManagerService = async ({ username, email, password }) => {
+-const existing = await Admin.findOne({ email });
+-if (existing) {
+-  throw new ApiError(409, "Registration could not be completed with these details");
+-}
++  const existing = await Admin.findOne({ email });
++  if (existing) {
++    throw new ApiError(409, "Registration could not be completed with these details");
++  }
+ 
+ 
+   const manager = await Admin.create({
+@@ -58,12 +61,13 @@
+     isActive: false, // Pending superadmin activation — security fix.
+   });
+ 
+-  await issueVerificationOtp(manager._id, manager.email, { swallowSendErrors: false });
++  const emailSent = await issueVerificationOtp(manager._id, manager.email);
+ 
+   return {
+     message:
+       "Manager account created. Please check your email for a verification code. Your account will remain inactive until a superadmin activates it.",
+     email: manager.email,
++    emailSent,
+   };
+ };
+ 
+@@ -116,7 +120,7 @@
+ export const resendManagerVerificationOtpService = async ({ email }) => {
+   const manager = await Admin.findOne({ email, role: "manager" });
+   if (manager && !manager.emailVerified) {
+-    await issueVerificationOtp(manager._id, manager.email, { swallowSendErrors: true });
++    await issueVerificationOtp(manager._id, manager.email);
+   }
+   return {
+     message: "If a pending manager account exists for this email, a new verification code has been sent.",
+diff --git a/Backend/src/services/auth.service.js b/Backend/src/services/auth.service.js
+--- a/Backend/src/services/auth.service.js
++++ b/Backend/src/services/auth.service.js
+@@ -10,7 +10,11 @@
+ } from "../utils/otpUtils.js";
+ import { sendPasswordResetOtpEmail } from "./email.service.js";
+ 
+-const OTP_TTL_MS = 60 * 1000;
++// 10 minutes, not 60 seconds: the code is issued before the email is
++// sent, so delivery latency ate most of the old 60-second window and the
++// code was routinely expired on arrival. Matches the PasswordResetOtp
++// model's 600s TTL index and the email text.
++const OTP_TTL_MS = 10 * 60 * 1000;
+ const MAX_OTP_ATTEMPTS = 5;
+ const MAX_RESET_ATTEMPTS = 5;
+ const RESET_TOKEN_TTL_MS = 10 * 60 * 1000;
+diff --git a/Backend/src/services/email.service.js b/Backend/src/services/email.service.js
+--- a/Backend/src/services/email.service.js
++++ b/Backend/src/services/email.service.js
+@@ -39,7 +39,7 @@
+ 
+ ${otp}
+ 
+-This code expires in 1 minute.
++This code expires in 10 minutes.
+ 
+ If you did not request a password reset, you can safely ignore this email.`;
+ 
+@@ -49,7 +49,7 @@
+       <h2 style="margin-top: 0;">Password Reset Verification</h2>
+       <p>Your verification code is:</p>
+       <p style="font-size: 32px; font-weight: bold; letter-spacing: 6px; margin: 16px 0;">${otp}</p>
+-      <p style="color: #555;">This code expires in 1 minute.</p>
++      <p style="color: #555;">This code expires in 10 minutes.</p>
+       <p style="color: #888; font-size: 13px;">If you did not request a password reset, you can safely ignore this email.</p>
+     </div>
+   `;
+@@ -80,7 +80,7 @@
+ 
+ ${otp}
+ 
+-This code expires in 1 minute.
++This code expires in 10 minutes.
+ 
+ If you did not request a manager account, you can safely ignore this email.`;
+ 
+@@ -90,7 +90,7 @@
+       <h2 style="margin-top: 0;">Verify Your Manager Account Email</h2>
+       <p>Your verification code is:</p>
+       <p style="font-size: 32px; font-weight: bold; letter-spacing: 6px; margin: 16px 0;">${otp}</p>
+-      <p style="color: #555;">This code expires in 1 minute.</p>
++      <p style="color: #555;">This code expires in 10 minutes.</p>
+       <p style="color: #888; font-size: 13px;">If you did not request a manager account, you can safely ignore this email.</p>
+     </div>
+   `;
+diff --git a/Backend/src/controllers/manager.controller.js b/Backend/src/controllers/manager.controller.js
+--- a/Backend/src/controllers/manager.controller.js
++++ b/Backend/src/controllers/manager.controller.js
+@@ -32,9 +32,19 @@
+ 
+   const result = await registerManagerService({ username, email, password });
+ 
++  // emailSent tells the frontend whether the verification email went
++  // out. When false the account still exists, so the frontend moves to
++  // the verify step (where Resend OTP lives) instead of showing an
++  // error that would strand the manager on this form.
+   return res
+     .status(201)
+-    .json(new ApiResponse(201, { email: result.email }, result.message));
++    .json(
++      new ApiResponse(
++        201,
++        { email: result.email, emailSent: result.emailSent },
++        result.message,
++      ),
++    );
+ });
+ 
+ // ─── POST /api/managers/login — manager only ────────────────────────────
+diff --git a/Backend/src/routes/manager.routes.js b/Backend/src/routes/manager.routes.js
+--- a/Backend/src/routes/manager.routes.js
++++ b/Backend/src/routes/manager.routes.js
+@@ -1,7 +1,3 @@
+-// REPLACE Backend/src/routes/manager.routes.js with the version below.
+-// It is the security-fixed version, plus POST /login for managers.
+-// Old public routes (register / verify-email / resend) are unchanged.
+-
+ import { Router } from "express";
+ import {
+   registerManager,
+diff --git a/Frontend/src/features/auth/manager-register/ManagerRegisterPage.jsx b/Frontend/src/features/auth/manager-register/ManagerRegisterPage.jsx
+--- a/Frontend/src/features/auth/manager-register/ManagerRegisterPage.jsx
++++ b/Frontend/src/features/auth/manager-register/ManagerRegisterPage.jsx
+@@ -5,6 +5,7 @@
+ import { useToast } from "../../../store/ui/ToastContext.jsx";
+ import { Input } from "../../../shared/components/Input.jsx";
+ import { Button } from "../../../shared/components/Button.jsx";
++import { EyeIcon, EyeOffIcon } from "../../../shared/components/icons.jsx";
+ import {
+   AuthShell,
+   AuthHeading,
+@@ -15,6 +16,7 @@
+ import {
+   validateManagerRegisterForm,
+   validateOtpForm,
++  validateForgotPasswordForm,
+   hasErrors,
+ } from "../../../shared/utils/validators.js";
+ import { parseApiError } from "../../../services/api/client.js";
+@@ -24,7 +26,7 @@
+   resendManagerVerificationOtp as apiResendManagerVerificationOtp,
+ } from "../../../services/auth/authApi.js";
+ 
+-const OTP_SECONDS = 60;
++const OTP_SECONDS = 600; // 10 minutes — matches the backend OTP lifetime.
+ const RESEND_COOLDOWN_SECONDS = 60;
+ 
+ // Manager/Sub-Admin RBAC — self-registration is a two-step flow: submit
+@@ -36,7 +38,7 @@
+   const toast = useToast();
+   const navigate = useNavigate();
+ 
+-  // step: "register" -> "verify" -> "done"
++  // step: "register" -> "verify" (then /manager/pending after the code checks out)
+   const [step, setStep] = useState("register");
+   const [form, setForm] = useState({
+     username: "",
+@@ -45,6 +47,12 @@
+     confirmPassword: "",
+   });
+   const [otp, setOtp] = useState("");
++  const [showPassword, setShowPassword] = useState(false);
++  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
++  // Shown when the manager already has an account (e.g. they closed the
++  // tab after registering) and needs a fresh code without re-registering.
++  const [showResend, setShowResend] = useState(false);
++  const [resendEmail, setResendEmail] = useState("");
+ 
+   const [fieldErrors, setFieldErrors] = useState({});
+   const [formError, setFormError] = useState(null);
+@@ -92,8 +100,15 @@
+ 
+     setSubmitting(true);
+     try {
+-      await apiRegisterManager(form);
+-      toast.success(t("manager.created"));
++      const result = await apiRegisterManager(form);
++      // The account exists even when the email could not be sent
++      // (emailSent === false): still move to the verify step, where
++      // Resend OTP is available, instead of stranding the manager here.
++      if (result?.emailSent === false) {
++        toast.info(t("manager.emailNotSent"));
++      } else {
++        toast.success(t("manager.created"));
++      }
+       setStep("verify");
+       setResendCooldown(RESEND_COOLDOWN_SECONDS);
+     } catch (err) {
+@@ -115,8 +130,16 @@
+     setSubmitting(true);
+     try {
+       await apiVerifyManagerEmail({ email: form.email.trim().toLowerCase(), otp: otp.trim() });
+-      setStep("done");
+       toast.success(t("manager.verified"));
++      // Verified, but NOT active yet: a superadmin must activate the
++      // account first. Send the manager to the pending screen — the
++      // only thing they should see until activation — with their email
++      // so it can show a personal message (and survive a refresh).
++      sessionStorage.setItem("managerPendingEmail", form.email.trim().toLowerCase());
++      navigate("/manager/pending", {
++        replace: true,
++        state: { email: form.email.trim().toLowerCase() },
++      });
+     } catch (err) {
+       const parsed = parseApiError(err);
+       setFormError(parsed.errors.length ? parsed.errors : [parsed.message]);
+@@ -135,6 +158,35 @@
+       setOtp("");
+       setSecondsLeft(OTP_SECONDS);
+       setResendCooldown(RESEND_COOLDOWN_SECONDS);
++    } catch (err) {
++      const parsed = parseApiError(err);
++      setFormError(parsed.errors.length ? parsed.errors : [parsed.message]);
++    } finally {
++      setSubmitting(false);
++    }
++  };
++
++  // Already registered but never got (or lost) the code — e.g. the tab
++  // was closed after registering, or the email failed to send. The
++  // resend endpoint answers generically for any email, so this reveals
++  // nothing about which accounts exist; a real pending account gets a
++  // fresh code and moves straight to the verify step.
++  const handleResendEntry = async (e) => {
++    e.preventDefault();
++    const errors = validateForgotPasswordForm({ email: resendEmail });
++    setFieldErrors(errors);
++    setFormError(null);
++    if (hasErrors(errors)) return;
++
++    setSubmitting(true);
++    try {
++      const email = resendEmail.trim().toLowerCase();
++      await apiResendManagerVerificationOtp({ email });
++      setForm((prev) => ({ ...prev, email }));
++      toast.success(t("manager.resent"));
++      setStep("verify");
++      setResendCooldown(RESEND_COOLDOWN_SECONDS);
++      setShowResend(false);
+     } catch (err) {
+       const parsed = parseApiError(err);
+       setFormError(parsed.errors.length ? parsed.errors : [parsed.message]);
+@@ -172,40 +224,92 @@
+                 onChange={updateField("email")}
+                 error={fieldErrors.email}
+               />
+-              <Input
+-                label={t("common.password")}
+-                type="password"
+-                autoComplete="new-password"
+-                hint={
+-                  !fieldErrors.password
+-                    ? t("manager.passwordHint", { min: 8 })
+-                    : undefined
+-                }
+-                required
+-                value={form.password}
+-                onChange={updateField("password")}
+-                error={fieldErrors.password}
+-              />
+-              <Input
+-                label={t("common.confirmPassword")}
+-                type="password"
+-                autoComplete="new-password"
+-                required
+-                value={form.confirmPassword}
+-                onChange={updateField("confirmPassword")}
+-                error={fieldErrors.confirmPassword}
+-              />
++              <div className="relative">
++                <Input
++                  label={t("common.password")}
++                  type={showPassword ? "text" : "password"}
++                  autoComplete="new-password"
++                  hint={
++                    !fieldErrors.password
++                      ? t("manager.passwordHint", { min: 8 })
++                      : undefined
++                  }
++                  required
++                  value={form.password}
++                  onChange={updateField("password")}
++                  error={fieldErrors.password}
++                  className="pe-12"
++                />
++                <button
++                  type="button"
++                  onClick={() => setShowPassword((prev) => !prev)}
++                  className="absolute end-3.5 top-[22px] h-11 flex items-center justify-center text-ash hover:text-bone transition-colors focus:outline-none"
++                  aria-label={showPassword ? t("common.hidePassword") : t("common.showPassword")}
++                >
++                  {showPassword ? <EyeOffIcon className="h-[18px] w-[18px]" /> : <EyeIcon className="h-[18px] w-[18px]" />}
++                </button>
++              </div>
++              <div className="relative">
++                <Input
++                  label={t("common.confirmPassword")}
++                  type={showConfirmPassword ? "text" : "password"}
++                  autoComplete="new-password"
++                  required
++                  value={form.confirmPassword}
++                  onChange={updateField("confirmPassword")}
++                  error={fieldErrors.confirmPassword}
++                  className="pe-12"
++                />
++                <button
++                  type="button"
++                  onClick={() => setShowConfirmPassword((prev) => !prev)}
++                  className="absolute end-3.5 top-[22px] h-11 flex items-center justify-center text-ash hover:text-bone transition-colors focus:outline-none"
++                  aria-label={showConfirmPassword ? t("common.hidePassword") : t("common.showPassword")}
++                >
++                  {showConfirmPassword ? <EyeOffIcon className="h-[18px] w-[18px]" /> : <EyeIcon className="h-[18px] w-[18px]" />}
++                </button>
++              </div>
+ 
+               <Button type="submit" variant="primary" className="w-full" loading={submitting}>
+                 {t("manager.submit")}
+               </Button>
+             </form>
+           </AuthCardPanel>
++          {showResend && (
++            <AuthCardPanel>
++              <form onSubmit={handleResendEntry} className="space-y-4" noValidate>
++                <AuthFormError messages={formError} />
++                <Input
++                  label={t("common.email")}
++                  type="email"
++                  autoComplete="email"
++                  required
++                  value={resendEmail}
++                  onChange={(e) => {
++                    setResendEmail(e.target.value);
++                    setFieldErrors((prev) => ({ ...prev, email: undefined }));
++                  }}
++                  error={fieldErrors.email}
++                />
++                <Button type="submit" variant="primary" className="w-full" loading={submitting}>
++                  {t("manager.resend")}
++                </Button>
++              </form>
++            </AuthCardPanel>
++          )}
+           <AuthFootnote>
+             {t("manager.alreadyVerified")}{" "}
+             <Link to="/manager/login" className="text-brass-dark font-medium hover:underline">
+               {t("manager.signIn")}
+             </Link>
++            <br />
++            <button
++              type="button"
++              onClick={() => setShowResend((prev) => !prev)}
++              className="text-brass-dark font-medium hover:underline"
++            >
++              {t("manager.alreadyRegistered")}
++            </button>
+           </AuthFootnote>
+         </>
+       )}
+@@ -272,22 +376,6 @@
+         </>
+       )}
+ 
+-      {step === "done" && (
+-        <>
+-          <AuthHeading
+-            eyebrow={t("manager.eyebrow")}
+-            title={t("manager.doneTitle")}
+-            subtitle={t("manager.doneSubtitle")}
+-          />
+-          <Button
+-            variant="primary"
+-            className="w-full"
+-            onClick={() => navigate("/manager/login", { replace: true })}
+-          >
+-            {t("manager.goToSignIn")}
+-          </Button>
+-        </>
+-      )}
+     </AuthShell>
+   );
+ }
+diff --git a/Frontend/src/features/auth/register/RegisterPage.jsx b/Frontend/src/features/auth/register/RegisterPage.jsx
+--- a/Frontend/src/features/auth/register/RegisterPage.jsx
++++ b/Frontend/src/features/auth/register/RegisterPage.jsx
+@@ -5,6 +5,7 @@
+ import { useToast } from "../../../store/ui/ToastContext.jsx";
+ import { Input } from "../../../shared/components/Input.jsx";
+ import { Button } from "../../../shared/components/Button.jsx";
++import { EyeIcon, EyeOffIcon } from "../../../shared/components/icons.jsx";
+ import {
+   AuthShell,
+   AuthHeading,
+@@ -22,6 +23,7 @@
+   const navigate = useNavigate();
+ 
+   const [form, setForm] = useState({ username: "", email: "", password: "" });
++  const [showPassword, setShowPassword] = useState(false);
+   const [fieldErrors, setFieldErrors] = useState({});
+   const [formError, setFormError] = useState(null);
+   const [alreadySetUp, setAlreadySetUp] = useState(false);
+@@ -99,18 +101,29 @@
+             onChange={updateField("email")}
+             error={fieldErrors.email}
+           />
+-          <Input
+-            label={t("common.password")}
+-            type="password"
+-            autoComplete="new-password"
+-            hint={
+-              !fieldErrors.password ? t("register.passwordHint", { min: 8 }) : undefined
+-            }
+-            required
+-            value={form.password}
+-            onChange={updateField("password")}
+-            error={fieldErrors.password}
+-          />
++          <div className="relative">
++            <Input
++              label={t("common.password")}
++              type={showPassword ? "text" : "password"}
++              autoComplete="new-password"
++              hint={
++                !fieldErrors.password ? t("register.passwordHint", { min: 8 }) : undefined
++              }
++              required
++              value={form.password}
++              onChange={updateField("password")}
++              error={fieldErrors.password}
++              className="pe-12"
++            />
++            <button
++              type="button"
++              onClick={() => setShowPassword((prev) => !prev)}
++              className="absolute end-3.5 top-[22px] h-11 flex items-center justify-center text-ash hover:text-bone transition-colors focus:outline-none"
++              aria-label={showPassword ? t("common.hidePassword") : t("common.showPassword")}
++            >
++              {showPassword ? <EyeOffIcon className="h-[18px] w-[18px]" /> : <EyeIcon className="h-[18px] w-[18px]" />}
++            </button>
++          </div>
+ 
+           <Button type="submit" variant="primary" className="w-full" loading={submitting}>
+             {t("register.submit")}
+diff --git a/Frontend/src/features/auth/forgot-password/ForgotPasswordPage.jsx b/Frontend/src/features/auth/forgot-password/ForgotPasswordPage.jsx
+--- a/Frontend/src/features/auth/forgot-password/ForgotPasswordPage.jsx
++++ b/Frontend/src/features/auth/forgot-password/ForgotPasswordPage.jsx
+@@ -30,7 +30,7 @@
+   resetManagerPassword,
+ } from "../../../services/auth/authApi.js";
+ 
+-const OTP_SECONDS = 60;
++const OTP_SECONDS = 600; // 10 minutes — matches the backend OTP lifetime.
+ const RESEND_COOLDOWN_SECONDS = 60;
+ 
+ export default function ForgotPasswordPage({ isManager = false }) {
+diff --git a/Frontend/src/app/router/SuperAdminOnlyRoute.jsx b/Frontend/src/app/router/SuperAdminOnlyRoute.jsx
+--- a/Frontend/src/app/router/SuperAdminOnlyRoute.jsx
++++ b/Frontend/src/app/router/SuperAdminOnlyRoute.jsx
+@@ -1,25 +1,13 @@
+-import { Navigate } from "react-router-dom";
+-import { useAuth } from "../../store/auth/AuthContext.jsx";
+-import { Spinner } from "../../shared/components/Spinner.jsx";
++import { RoleRoute } from "./RoleRoute.jsx";
+ 
+-// Manager/Sub-Admin RBAC — frontend-only convenience guard for superadmin
+-// pages (e.g. Manager Management). This is strictly a UX nicety: the real
+-// authorization boundary is requireRole("superadmin") on the backend
+-// routes, which a manager cannot bypass even by calling the API directly.
+-export const SuperAdminOnlyRoute = ({ children }) => {
+-  const { admin, isChecking } = useAuth();
+-
+-  if (isChecking) {
+-    return (
+-      <div className="min-h-screen flex items-center justify-center bg-graphite-950">
+-        <Spinner size={32} className="text-brass" />
+-      </div>
+-    );
+-  }
+-
+-  if (admin?.role !== "superadmin") {
+-    return <Navigate to="/admin/dashboard" replace />;
+-  }
+-
+-  return children;
+-};
++// Single source of truth for the superadmin guard: RoleRoute already
++// sends unauthenticated users to /admin/login and managers to their own
++// /manager/dashboard. The previous version here sent everyone —
++// including managers and guests — to /admin/dashboard, which then
++// bounced managers a second time. Nothing else changes: the backend
++// (verifyJWT + requireRole) is still the real authorization boundary.
++export const SuperAdminOnlyRoute = ({ children }) => (
++  <RoleRoute allowedRoles={["superadmin"]} loginPath="/admin/login">
++    {children}
++  </RoleRoute>
++);
+diff --git a/Frontend/src/app/router/RoleRoute.jsx b/Frontend/src/app/router/RoleRoute.jsx
+--- a/Frontend/src/app/router/RoleRoute.jsx
++++ b/Frontend/src/app/router/RoleRoute.jsx
+@@ -40,16 +40,3 @@
+ 
+   return children;
+ };
+-
+-// Convenience wrappers, matching the existing SuperAdminOnlyRoute style.
+-export const SuperAdminOnlyRoute = ({ children }) => (
+-  <RoleRoute allowedRoles={["superadmin"]} loginPath="/admin/login">
+-    {children}
+-  </RoleRoute>
+-);
+-
+-export const ManagerOnlyRoute = ({ children }) => (
+-  <RoleRoute allowedRoles={["manager"]} loginPath="/manager/login">
+-    {children}
+-  </RoleRoute>
+-);
+diff --git a/Frontend/src/locales/en/auth.json b/Frontend/src/locales/en/auth.json
+--- a/Frontend/src/locales/en/auth.json
++++ b/Frontend/src/locales/en/auth.json
+@@ -58,6 +58,8 @@
+     "created": "Manager account created. Check your email for a verification code.",
+     "verified": "Email verified successfully.",
+     "resent": "A new verification code has been sent.",
++    "emailNotSent": "Your account was created, but the verification email could not be sent. Use Resend OTP below. You do not need to register again.",
++    "alreadyRegistered": "Already registered? Get a new code",
+     "submit": "Sign Up",
+     "alreadyVerified": "Already verified?",
+     "signIn": "Sign in",
+diff --git a/Frontend/src/locales/ps/auth.json b/Frontend/src/locales/ps/auth.json
+--- a/Frontend/src/locales/ps/auth.json
++++ b/Frontend/src/locales/ps/auth.json
+@@ -58,6 +58,8 @@
+     "created": "د مدیر حساب جوړ شو. د تایید کوډ لپاره خپل بریښنالیک وګورئ.",
+     "verified": "بریښنالیک په بریالیتوب سره تایید شو.",
+     "resent": "نوی د تایید کوډ ولېږل شو.",
++    "emailNotSent": "ستاسو حساب جوړ شو، خو د تایید بریښنالیک ونه لېږل شو. لاندې «OTP بیا ولېږئ» وکاروئ. بیا راجسټر کولو ته اړتیا نشته.",
++    "alreadyRegistered": "مخکې مو راجسټر کړی؟ نوی کوډ ترلاسه کړئ",
+     "submit": "نوم لیکنه وکړئ",
+     "alreadyVerified": "مخکې تایید شوی دی؟",
+     "signIn": "ننوځئ",
+diff --git a/Frontend/src/locales/fa-AF/auth.json b/Frontend/src/locales/fa-AF/auth.json
+--- a/Frontend/src/locales/fa-AF/auth.json
++++ b/Frontend/src/locales/fa-AF/auth.json
+@@ -58,6 +58,8 @@
+     "created": "حساب مدیر ایجاد شد. ایمیل خود را برای کد تایید بررسی کنید.",
+     "verified": "ایمیل با موفقیت تایید شد.",
+     "resent": "کد تایید جدید فرستاده شد.",
++    "emailNotSent": "حساب شما ایجاد شد، اما ایمیل تایید فرستاده نشد. از «ارسال دوباره OTP» در پایین استفاده کنید. نیازی به ثبت‌نام دوباره نیست.",
++    "alreadyRegistered": "قبلاً ثبت‌نام کرده‌اید؟ کد جدید بگیرید",
+     "submit": "ثبت‌نام کنید",
+     "alreadyVerified": "قبلاً تایید شده است؟",
+     "signIn": "وارد شوید",

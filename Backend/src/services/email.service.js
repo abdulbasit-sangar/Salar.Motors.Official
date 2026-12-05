@@ -39,7 +39,7 @@ Your verification code is:
 
 ${otp}
 
-This code expires in 1 minute.
+This code expires in 10 minutes.
 
 If you did not request a password reset, you can safely ignore this email.`;
 
@@ -49,7 +49,7 @@ If you did not request a password reset, you can safely ignore this email.`;
       <h2 style="margin-top: 0;">Password Reset Verification</h2>
       <p>Your verification code is:</p>
       <p style="font-size: 32px; font-weight: bold; letter-spacing: 6px; margin: 16px 0;">${otp}</p>
-      <p style="color: #555;">This code expires in 1 minute.</p>
+      <p style="color: #555;">This code expires in 10 minutes.</p>
       <p style="color: #888; font-size: 13px;">If you did not request a password reset, you can safely ignore this email.</p>
     </div>
   `;
@@ -80,7 +80,7 @@ Your verification code is:
 
 ${otp}
 
-This code expires in 1 minute.
+This code expires in 10 minutes.
 
 If you did not request a manager account, you can safely ignore this email.`;
 
@@ -90,7 +90,7 @@ If you did not request a manager account, you can safely ignore this email.`;
       <h2 style="margin-top: 0;">Verify Your Manager Account Email</h2>
       <p>Your verification code is:</p>
       <p style="font-size: 32px; font-weight: bold; letter-spacing: 6px; margin: 16px 0;">${otp}</p>
-      <p style="color: #555;">This code expires in 1 minute.</p>
+      <p style="color: #555;">This code expires in 10 minutes.</p>
       <p style="color: #888; font-size: 13px;">If you did not request a manager account, you can safely ignore this email.</p>
     </div>
   `;

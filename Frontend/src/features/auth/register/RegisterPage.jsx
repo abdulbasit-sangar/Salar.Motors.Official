@@ -5,6 +5,7 @@ import { useAuth } from "../../../store/auth/AuthContext.jsx";
 import { useToast } from "../../../store/ui/ToastContext.jsx";
 import { Input } from "../../../shared/components/Input.jsx";
 import { Button } from "../../../shared/components/Button.jsx";
+import { EyeIcon, EyeOffIcon } from "../../../shared/components/icons.jsx";
 import {
   AuthShell,
   AuthHeading,
@@ -22,6 +23,7 @@ export default function RegisterPage() {
   const navigate = useNavigate();
 
   const [form, setForm] = useState({ username: "", email: "", password: "" });
+  const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [alreadySetUp, setAlreadySetUp] = useState(false);
@@ -99,18 +101,29 @@ export default function RegisterPage() {
             onChange={updateField("email")}
             error={fieldErrors.email}
           />
-          <Input
-            label={t("common.password")}
-            type="password"
-            autoComplete="new-password"
-            hint={
-              !fieldErrors.password ? t("register.passwordHint", { min: 8 }) : undefined
-            }
-            required
-            value={form.password}
-            onChange={updateField("password")}
-            error={fieldErrors.password}
-          />
+          <div className="relative">
+            <Input
+              label={t("common.password")}
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              hint={
+                !fieldErrors.password ? t("register.passwordHint", { min: 8 }) : undefined
+              }
+              required
+              value={form.password}
+              onChange={updateField("password")}
+              error={fieldErrors.password}
+              className="pe-12"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              className="absolute end-3.5 top-[22px] h-11 flex items-center justify-center text-ash hover:text-bone transition-colors focus:outline-none"
+              aria-label={showPassword ? t("common.hidePassword") : t("common.showPassword")}
+            >
+              {showPassword ? <EyeOffIcon className="h-[18px] w-[18px]" /> : <EyeIcon className="h-[18px] w-[18px]" />}
+            </button>
+          </div>
 
           <Button type="submit" variant="primary" className="w-full" loading={submitting}>
             {t("register.submit")}

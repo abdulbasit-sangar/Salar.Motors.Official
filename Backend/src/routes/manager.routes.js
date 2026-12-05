@@ -1,7 +1,3 @@
-// REPLACE Backend/src/routes/manager.routes.js with the version below.
-// It is the security-fixed version, plus POST /login for managers.
-// Old public routes (register / verify-email / resend) are unchanged.
-
 import { Router } from "express";
 import {
   registerManager,

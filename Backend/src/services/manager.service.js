@@ -4,10 +4,17 @@ import { ApiError } from "../utils/apiHelpers.js";
 import { generateOtp, hashSecret, safeCompareHashes } from "../utils/otpUtils.js";
 import { sendManagerVerificationOtpEmail } from "./email.service.js";
 
-const OTP_TTL_MS = 60 * 1000;
+const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes - email delivery + typing time; matches the model's 600s TTL index.
 const MAX_OTP_ATTEMPTS = 5;
 
-const issueVerificationOtp = async (adminId, email, { swallowSendErrors }) => {
+// Sends a fresh verification code and reports whether the email went
+// out (true) or not (false). It never throws for a failed send:
+// registration creates the account first, so a throw here would strand
+// the manager on the register form, and a retry would hit the 409
+// duplicate-email error with no way to reach the verification step.
+// The caller reports the failure; the frontend moves to the verify
+// step, where Resend OTP is available.
+const issueVerificationOtp = async (adminId, email) => {
   const otp = generateOtp();
   const otpHash = hashSecret(otp);
   const expiresAt = new Date(Date.now() + OTP_TTL_MS);
@@ -24,14 +31,10 @@ const issueVerificationOtp = async (adminId, email, { swallowSendErrors }) => {
 
   try {
     await sendManagerVerificationOtpEmail({ to: email, otp });
+    return true;
   } catch (err) {
     console.error(`Failed to send manager verification OTP email: ${err.message}`);
-    if (!swallowSendErrors) {
-      throw new ApiError(
-        502,
-        "Manager account created, but the verification email could not be sent. Please check the server's SMTP configuration and use \"Resend OTP\" once fixed.",
-      );
-    }
+    return false;
   }
 };
 
@@ -43,10 +46,10 @@ const issueVerificationOtp = async (adminId, email, { swallowSendErrors }) => {
 // via PATCH /api/managers/:id/activate (already superadmin-only).
 // Existing managers are unaffected: their isActive is already true.
 export const registerManagerService = async ({ username, email, password }) => {
-const existing = await Admin.findOne({ email });
-if (existing) {
-  throw new ApiError(409, "Registration could not be completed with these details");
-}
+  const existing = await Admin.findOne({ email });
+  if (existing) {
+    throw new ApiError(409, "Registration could not be completed with these details");
+  }
 
 
   const manager = await Admin.create({
@@ -58,12 +61,13 @@ if (existing) {
     isActive: false, // Pending superadmin activation — security fix.
   });
 
-  await issueVerificationOtp(manager._id, manager.email, { swallowSendErrors: false });
+  const emailSent = await issueVerificationOtp(manager._id, manager.email);
 
   return {
     message:
       "Manager account created. Please check your email for a verification code. Your account will remain inactive until a superadmin activates it.",
     email: manager.email,
+    emailSent,
   };
 };
 
@@ -116,7 +120,7 @@ export const verifyManagerEmailService = async ({ email, otp }) => {
 export const resendManagerVerificationOtpService = async ({ email }) => {
   const manager = await Admin.findOne({ email, role: "manager" });
   if (manager && !manager.emailVerified) {
-    await issueVerificationOtp(manager._id, manager.email, { swallowSendErrors: true });
+    await issueVerificationOtp(manager._id, manager.email);
   }
   return {
     message: "If a pending manager account exists for this email, a new verification code has been sent.",

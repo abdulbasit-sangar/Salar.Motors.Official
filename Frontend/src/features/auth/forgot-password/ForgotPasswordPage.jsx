@@ -30,7 +30,7 @@ import {
   resetManagerPassword,
 } from "../../../services/auth/authApi.js";
 
-const OTP_SECONDS = 60;
+const OTP_SECONDS = 600; // 10 minutes — matches the backend OTP lifetime.
 const RESEND_COOLDOWN_SECONDS = 60;
 
 export default function ForgotPasswordPage({ isManager = false }) {

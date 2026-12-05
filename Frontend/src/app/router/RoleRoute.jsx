@@ -40,16 +40,3 @@ export const RoleRoute = ({ allowedRoles, loginPath, children }) => {
 
   return children;
 };
-
-// Convenience wrappers, matching the existing SuperAdminOnlyRoute style.
-export const SuperAdminOnlyRoute = ({ children }) => (
-  <RoleRoute allowedRoles={["superadmin"]} loginPath="/admin/login">
-    {children}
-  </RoleRoute>
-);
-
-export const ManagerOnlyRoute = ({ children }) => (
-  <RoleRoute allowedRoles={["manager"]} loginPath="/manager/login">
-    {children}
-  </RoleRoute>
-);

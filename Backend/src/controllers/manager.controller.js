@@ -32,9 +32,19 @@ export const registerManager = asyncHandler(async (req, res) => {
 
   const result = await registerManagerService({ username, email, password });
 
+  // emailSent tells the frontend whether the verification email went
+  // out. When false the account still exists, so the frontend moves to
+  // the verify step (where Resend OTP lives) instead of showing an
+  // error that would strand the manager on this form.
   return res
     .status(201)
-    .json(new ApiResponse(201, { email: result.email }, result.message));
+    .json(
+      new ApiResponse(
+        201,
+        { email: result.email, emailSent: result.emailSent },
+        result.message,
+      ),
+    );
 });
 
 // ─── POST /api/managers/login — manager only ────────────────────────────
