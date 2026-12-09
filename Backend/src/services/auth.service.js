@@ -1,4 +1,4 @@
-import Admin from "../models/admin.model.js";
+import Admin, { accountStatusFor } from "../models/admin.model.js";
 import PasswordResetOtp from "../models/passwordResetOtp.model.js";
 import { ApiError } from "../utils/apiHelpers.js";
 import { generateTokenPair } from "../utils/tokenUtils.js";
@@ -32,6 +32,24 @@ const tokenPayloadFor = (admin) => ({
   role: admin.role,
   tokenVersion: admin.tokenVersion ?? 0,
 });
+
+/**
+ * Issues a session for an already-authenticated account: signs the token
+ * pair, stores only the refresh hash, and records the login. Used by
+ * password login and by manager email verification (which signs the
+ * manager straight into their restricted pending account).
+ */
+export const createSessionForAdmin = async (admin) => {
+  const { accessToken, refreshToken } = generateTokenPair(tokenPayloadFor(admin));
+
+  admin.refreshToken = hashRefreshToken(refreshToken);
+  admin.lastLogin = new Date();
+  admin.failedLoginAttempts = 0;
+  admin.lockoutUntil = null;
+  await admin.save({ validateBeforeSave: false });
+
+  return { accessToken, refreshToken };
+};
 
 // SECURITY FIX: Login no longer returns distinct 403s for deactivated
 // or unverified accounts before the password is checked. All failures
@@ -80,7 +98,9 @@ export const loginAdminService = async ({ email, password, expectedRole }) => {
     );
   }
 
-  if (!admin.emailVerified) {
+  const status = accountStatusFor(admin);
+
+  if (status === "unverified") {
     throw new ApiError(
       403,
       "Please verify your email before logging in.",
@@ -89,24 +109,23 @@ export const loginAdminService = async ({ email, password, expectedRole }) => {
     );
   }
 
-  if (!admin.isActive) {
-    // Never activated + never logged in = pending approval.
-    // Previously activated + now inactive = deactivated by a superadmin.
-    const code = admin.lastLogin ? "ACCOUNT_DEACTIVATED" : "ACCOUNT_PENDING";
-    const message =
-      code === "ACCOUNT_PENDING"
-        ? "Your account is pending approval. Once an admin activates it, you will be able to log in."
-        : "Your account has been deactivated. Please contact the main admin.";
-    throw new ApiError(403, message, [], code);
+  if (status === "deactivated") {
+    throw new ApiError(
+      403,
+      "Your account has been deactivated. Please contact the main admin.",
+      [],
+      "ACCOUNT_DEACTIVATED",
+    );
   }
 
-  const { accessToken, refreshToken } = generateTokenPair(tokenPayloadFor(admin));
-
-  admin.refreshToken = hashRefreshToken(refreshToken);
-  admin.lastLogin = new Date();
-  admin.failedLoginAttempts = 0;
-  admin.lockoutUntil = null;
-  await admin.save({ validateBeforeSave: false });
+  // "pending" falls through on purpose: a verified manager who is still
+  // waiting for activation DOES get a session, so they can enter their
+  // account and see its pending status. The session is restricted
+  // server-side — verifyJWT lets pending accounts authenticate, and
+  // requireActiveAccount blocks every business route until a superadmin
+  // activates the account. "active" accounts get the same session with
+  // no restriction.
+  const { accessToken, refreshToken } = await createSessionForAdmin(admin);
 
   return { admin: admin.toPublicJSON(), accessToken, refreshToken };
 };
@@ -162,7 +181,13 @@ export const refreshAccessTokenService = async (incomingRefreshToken, expectedRo
       "ROLE_MISMATCH",
     );
   }
-  if (!admin.isActive || !admin.emailVerified) {
+  // Pending managers may refresh: their restricted session must survive
+  // page reloads while they wait for activation (activation then takes
+  // effect on the very next request, because verifyJWT re-reads the
+  // account status from the database every time). Unverified and
+  // deactivated accounts get no session at all.
+  const status = accountStatusFor(admin);
+  if (status === "unverified" || status === "deactivated") {
     throw new ApiError(401, "Refresh token has been revoked");
   }
   if (
@@ -190,17 +215,57 @@ export const refreshAccessTokenService = async (incomingRefreshToken, expectedRo
 };
 
 export const registerAdminService = async ({ username, email, password }) => {
-  const existing = await Admin.countDocuments();
-  if (existing > 0) {
-    throw new ApiError(403, "Admin already exists. Registration is disabled.");
+  // Count SUPERADMINS only. Managers live in the same collection, and
+  // counting them made one manager registration permanently block
+  // creation of the main admin — leaving nobody able to activate that
+  // manager. The setup token (route middleware) still gates this
+  // endpoint, and the single_superadmin partial unique index makes the
+  // check race-safe.
+  const superadminCount = await Admin.countDocuments({ role: "superadmin" });
+  if (superadminCount > 0) {
+    throw new ApiError(
+      403,
+      "Admin already exists. Registration is disabled.",
+      [],
+      "ADMIN_ALREADY_EXISTS",
+    );
   }
 
-  const admin = await Admin.create({ username, email, password });
-  const { accessToken, refreshToken } = generateTokenPair(tokenPayloadFor(admin));
+  const emailTaken = await Admin.findOne({ email });
+  if (emailTaken) {
+    throw new ApiError(409, "An account with this email already exists");
+  }
 
-  admin.refreshToken = hashRefreshToken(refreshToken);
-  admin.lastLogin = new Date();
-  await admin.save({ validateBeforeSave: false });
+  let admin;
+  try {
+    admin = await Admin.create({
+      username,
+      email,
+      password,
+      role: "superadmin",
+      emailVerified: true,
+      isActive: true,
+      activatedAt: new Date(),
+    });
+  } catch (err) {
+    if (err?.code === 11000) {
+      // Lost a race: either the superadmin was just created (unique
+      // partial index) or the email was just taken (unique email).
+      const nowCount = await Admin.countDocuments({ role: "superadmin" });
+      if (nowCount > 0) {
+        throw new ApiError(
+          403,
+          "Admin already exists. Registration is disabled.",
+          [],
+          "ADMIN_ALREADY_EXISTS",
+        );
+      }
+      throw new ApiError(409, "An account with this email already exists");
+    }
+    throw err;
+  }
+
+  const { accessToken, refreshToken } = await createSessionForAdmin(admin);
 
   return { admin: admin.toPublicJSON(), accessToken, refreshToken };
 };
@@ -313,7 +378,10 @@ export const resetPasswordService = async ({ email, resetToken, newPassword }) =
 
   const admin = await Admin.findOne({ email });
   if (!admin) throw invalidTokenError();
-  if (!admin.isActive) throw invalidTokenError();
+  // Pending (and even unverified) managers may reset their password —
+  // the reset code itself proves control of the email. Only a
+  // deactivated account is refused.
+  if (accountStatusFor(admin) === "deactivated") throw invalidTokenError();
 
   const record = await PasswordResetOtp.findOne({
     adminId: admin._id,

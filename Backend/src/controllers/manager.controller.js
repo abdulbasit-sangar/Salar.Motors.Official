@@ -4,6 +4,7 @@ import {
   loginAdminService,
   logoutAdminService,
   refreshAccessTokenService,
+  createSessionForAdmin,
 } from "../services/auth.service.js";
 
 import {
@@ -35,13 +36,19 @@ export const registerManager = asyncHandler(async (req, res) => {
   // emailSent tells the frontend whether the verification email went
   // out. When false the account still exists, so the frontend moves to
   // the verify step (where Resend OTP lives) instead of showing an
-  // error that would strand the manager on this form.
+  // error that would strand the manager on this form. resumed is true
+  // when an existing unverified account was sent a fresh code instead
+  // of creating a duplicate.
   return res
     .status(201)
     .json(
       new ApiResponse(
         201,
-        { email: result.email, emailSent: result.emailSent },
+        {
+          email: result.email,
+          emailSent: result.emailSent,
+          resumed: result.resumed === true,
+        },
         result.message,
       ),
     );
@@ -65,13 +72,29 @@ export const loginManager = asyncHandler(async (req, res) => {
 
 
 // ─── POST /api/managers/verify-email ───────────────────────────────────────
-// Public. Confirms ownership of the registered email via OTP.
+// Public. Confirms ownership of the registered email via OTP. On
+// success the manager is signed straight into their restricted pending
+// account: the session lets them see their status, while
+// requireActiveAccount keeps every listing tool disabled until a
+// superadmin activates the account.
 export const verifyManagerEmail = asyncHandler(async (req, res) => {
   const { email, otp } = req.body;
 
   const result = await verifyManagerEmailService({ email, otp });
+  const { accessToken, refreshToken } = await createSessionForAdmin(
+    result.manager,
+  );
 
-  return res.status(200).json(new ApiResponse(200, {}, result.message));
+  return res
+    .status(200)
+    .cookie(refreshCookieNameForRole("manager"), refreshToken, cookieOptions)
+    .json(
+      new ApiResponse(
+        200,
+        { admin: result.manager.toPublicJSON(), accessToken },
+        result.message,
+      ),
+    );
 });
 
 // ─── POST /api/managers/resend-verification-otp ────────────────────────────

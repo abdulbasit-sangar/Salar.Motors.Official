@@ -22,7 +22,11 @@ import {
   getCarOptions,
   getCreationStatus,
 } from "../controllers/car.controller.js";
-import { verifyJWT, requireRole } from "../middlewares/auth.middleware.js";
+import {
+  verifyJWT,
+  requireRole,
+  requireActiveAccount,
+} from "../middlewares/auth.middleware.js";
 import {
   uploadMultiple,
   handleUploadErrors,
@@ -51,9 +55,9 @@ router.get("/filter", searchLimiter, filterCars);
 router.get("/", getAllCars);
 router.get("/similar/:id", getSimilarCars);
 
-router.get("/admin", verifyJWT, requireRole("superadmin", "manager"), getAdminCars);
-router.get("/admin/:id", verifyJWT, requireRole("superadmin", "manager"), getAdminCarById);
-router.get("/creation-status/:key", verifyJWT, requireRole("superadmin", "manager"), getCreationStatus);
+router.get("/admin", verifyJWT, requireRole("superadmin", "manager"), requireActiveAccount, getAdminCars);
+router.get("/admin/:id", verifyJWT, requireRole("superadmin", "manager"), requireActiveAccount, getAdminCarById);
+router.get("/creation-status/:key", verifyJWT, requireRole("superadmin", "manager"), requireActiveAccount, getCreationStatus);
 router.get("/:id", getCarById);
 
 // Create — SECURITY FIX: validateImageBuffers added after multer,
@@ -61,7 +65,7 @@ router.get("/:id", getCarById);
 router.post(
   "/",
   verifyJWT,
-  requireRole("superadmin", "manager"),
+  requireRole("superadmin", "manager"), requireActiveAccount,
   uploadLimiter,
   uploadMultiple,
   handleUploadErrors,
@@ -72,15 +76,15 @@ router.post(
   createCar,
 );
 
-router.patch("/feature/:id", verifyJWT, requireRole("superadmin"), toggleFeatureCar);
-router.patch("/hide/:id", verifyJWT, requireRole("superadmin"), toggleHideCar);
-router.patch("/sold/:id", verifyJWT, requireRole("superadmin", "manager"), toggleSoldCar);
-router.patch("/features/:id", verifyJWT, requireRole("superadmin", "manager"), validateUpdateFeatures, updateCarFeatures);
+router.patch("/feature/:id", verifyJWT, requireRole("superadmin"), requireActiveAccount, toggleFeatureCar);
+router.patch("/hide/:id", verifyJWT, requireRole("superadmin"), requireActiveAccount, toggleHideCar);
+router.patch("/sold/:id", verifyJWT, requireRole("superadmin", "manager"), requireActiveAccount, toggleSoldCar);
+router.patch("/features/:id", verifyJWT, requireRole("superadmin", "manager"), requireActiveAccount, validateUpdateFeatures, updateCarFeatures);
 
 router.patch(
   "/images/:id",
   verifyJWT,
-  requireRole("superadmin", "manager"),
+  requireRole("superadmin", "manager"), requireActiveAccount,
   uploadLimiter,
   uploadMultiple,
   handleUploadErrors,
@@ -90,20 +94,20 @@ router.patch(
 router.put(
   "/images/:id",
   verifyJWT,
-  requireRole("superadmin"),
+  requireRole("superadmin"), requireActiveAccount,
   uploadLimiter,
   uploadMultiple,
   handleUploadErrors,
   validateImageBuffers,
   replaceCarImages,
 );
-router.delete("/images/:id", verifyJWT, requireRole("superadmin"), validateRemoveImage, removeCarImage);
-router.patch("/:id", verifyJWT, requireRole("superadmin", "manager"), validateUpdateCar, updateCar);
+router.delete("/images/:id", verifyJWT, requireRole("superadmin"), requireActiveAccount, validateRemoveImage, removeCarImage);
+router.patch("/:id", verifyJWT, requireRole("superadmin", "manager"), requireActiveAccount, validateUpdateCar, updateCar);
 
 // DELETE was verified in the audit to already carry auth + role —
 // it is kept exactly as in the original, not a new fix.
-router.delete("/:id", verifyJWT, requireRole("superadmin"), deleteCar);
-router.patch("/images/:id/reorder", verifyJWT, requireRole("superadmin", "manager"), reorderCarImages);
+router.delete("/:id", verifyJWT, requireRole("superadmin"), requireActiveAccount, deleteCar);
+router.patch("/images/:id/reorder", verifyJWT, requireRole("superadmin", "manager"), requireActiveAccount, reorderCarImages);
 
 
 export default router;

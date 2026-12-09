@@ -16,12 +16,27 @@ import { EmptyState } from "../../../shared/components/EmptyState.jsx";
 import { useToast } from "../../../store/ui/ToastContext.jsx";
 import { parseApiError } from "../../../services/api/client.js";
 
+const STATUS_BADGES = {
+  unverified: { variant: "danger", labelKey: "managers.unverified" },
+  pending: { variant: "neutral", labelKey: "managers.pending" },
+  active: { variant: "signal", labelKey: "managers.active" },
+  deactivated: { variant: "danger", labelKey: "managers.deactivated" },
+};
+
 const ManagerRow = ({ manager, pending, onActivate, onDeactivate, onDelete }) => {
   const { t } = useTranslation("admin");
   const stamp = (value) =>
     value
       ? formatDate(value, { dateStyle: "medium", timeStyle: "short" })
       : t("managers.never");
+  const status =
+    manager.accountStatus ||
+    (!manager.emailVerified
+      ? "unverified"
+      : manager.isActive
+        ? "active"
+        : "pending");
+  const badge = STATUS_BADGES[status] || STATUS_BADGES.pending;
   return (
   <div className="flex flex-col sm:flex-row sm:items-center gap-4 bg-card border border-card rounded-premium-lg p-4 shadow-card">
     <div className="flex-1 min-w-0">
@@ -29,14 +44,7 @@ const ManagerRow = ({ manager, pending, onActivate, onDeactivate, onDelete }) =>
         <h3 className="font-display text-lg font-semibold text-card truncate">
           {manager.username}
         </h3>
-        <Badge variant={manager.isActive ? "signal" : "danger"}>
-          {manager.isActive ? t("managers.active") : t("managers.deactivated")}
-        </Badge>
-        <Badge variant={manager.emailVerified ? "neutral" : "danger"}>
-          {manager.emailVerified
-            ? t("managers.emailVerified")
-            : t("managers.emailUnverified")}
-        </Badge>
+        <Badge variant={badge.variant}>{t(badge.labelKey)}</Badge>
       </div>
       <p className="ltr-isolate text-ash text-xs mt-1 font-mono rtl:text-end">
         {manager.email}
@@ -44,40 +52,49 @@ const ManagerRow = ({ manager, pending, onActivate, onDeactivate, onDelete }) =>
       <p className="text-ash text-xs mt-1">
         {t("managers.lastLogin", { date: stamp(manager.lastLogin) })} ·{" "}
         {t("managers.created", { date: stamp(manager.createdAt) })}
+        {manager.activatedAt
+          ? ` · ${t("managers.activatedOn", { date: stamp(manager.activatedAt) })}`
+          : ""}
       </p>
     </div>
 
-    <div className="grid grid-cols-2 gap-2 shrink-0 sm:flex sm:flex-wrap">
-      {manager.isActive ? (
+    <div className="shrink-0">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        {manager.isActive ? (
+          <Button
+            size="admin"
+            className="w-full sm:w-auto"
+            variant="danger"
+            loading={pending === "deactivate"}
+            onClick={() => onDeactivate(manager)}
+          >
+            {t("managers.deactivate")}
+          </Button>
+        ) : (
+          <Button
+            size="admin"
+            className="w-full sm:w-auto"
+            variant="primary"
+            loading={pending === "activate"}
+            disabled={status === "unverified"}
+            onClick={() => onActivate(manager)}
+          >
+            {t("managers.activate")}
+          </Button>
+        )}
         <Button
           size="admin"
           className="w-full sm:w-auto"
-          variant="danger"
-          loading={pending === "deactivate"}
-          onClick={() => onDeactivate(manager)}
+          variant="secondary"
+          loading={pending === "delete"}
+          onClick={() => onDelete(manager)}
         >
-          {t("managers.deactivate")}
+          {t("managers.delete")}
         </Button>
-      ) : (
-        <Button
-          size="admin"
-          className="w-full sm:w-auto"
-          variant="primary"
-          loading={pending === "activate"}
-          onClick={() => onActivate(manager)}
-        >
-          {t("managers.activate")}
-        </Button>
+      </div>
+      {status === "unverified" && (
+        <p className="text-ash text-xs mt-2">{t("managers.verifyFirstHint")}</p>
       )}
-      <Button
-        size="admin"
-        className="w-full sm:w-auto"
-        variant="secondary"
-        loading={pending === "delete"}
-        onClick={() => onDelete(manager)}
-      >
-        {t("managers.delete")}
-      </Button>
     </div>
   </div>
   );

@@ -24,11 +24,13 @@ import { EyeIcon, EyeOffIcon } from "../../../shared/components/icons.jsx";
 //   ManagerLoginPage -> expectedRole="manager",   dashboard "/manager/dashboard"
 // The role is enforced by the BACKEND (loginSuperadmin / loginManager).
 // This page only routes the user to the right place after the backend
-// answers. Backend codes handled here:
-//   ACCOUNT_PENDING     -> /manager/pending (never logged in, inactive)
+// answers. A pending manager now signs in successfully and lands on
+// /manager/pending (their restricted account home). Backend codes
+// handled here:
+//   EMAIL_NOT_VERIFIED  -> manager: OTP step; no session is created
 //   ACCOUNT_DEACTIVATED -> inline error, no session is created
-//   EMAIL_NOT_VERIFIED  -> inline error, no session is created
 //   ROLE_MISMATCH       -> inline error + link to the other login page
+//   ACCOUNT_PENDING     -> legacy fallback to /manager/pending
 export const getAuthErrorCode = (err) => err?.response?.data?.code || null;
 
 export default function LoginPage({
@@ -66,6 +68,17 @@ export default function LoginPage({
     setSubmitting(true);
     try {
       const me = await loginAs(expectedRole, form);
+      if (me?.accountStatus === "pending") {
+        // Signed in, but listings stay disabled until a superadmin
+        // activates the account — the pending screen is their home.
+        toast.info(t("login.pendingWelcome"));
+        sessionStorage.setItem("managerPendingEmail", form.email.trim().toLowerCase());
+        navigate("/manager/pending", {
+          replace: true,
+          state: { email: form.email.trim().toLowerCase() },
+        });
+        return;
+      }
       toast.success(t("login.success"));
       // Never trust a stored `from` path from the other area: a manager
       // who was bounced from /admin/... must not land back in /admin.
@@ -75,6 +88,16 @@ export default function LoginPage({
       navigate(redirectTo || dashboard, { replace: true });
     } catch (err) {
       const code = getAuthErrorCode(err);
+      if (code === "EMAIL_NOT_VERIFIED" && isManager) {
+        // Registered but never finished the OTP step: send them
+        // straight to it instead of leaving a dead-end error here.
+        toast.info(t("login.verifyFirst"));
+        navigate("/manager/register", {
+          replace: true,
+          state: { verifyEmail: form.email.trim().toLowerCase() },
+        });
+        return;
+      }
       if (code === "ACCOUNT_PENDING") {
         // No session was created. Send them to the pending page with
         // their email so it can show a personal message.
@@ -149,9 +172,9 @@ export default function LoginPage({
 
       {isManager ? (
         <AuthFootnote>
-          Don&apos;t have a manager account?{" "}
+          {t("login.noManagerAccount")}{" "}
           <Link to="/manager/register" className="text-brass-dark font-medium hover:underline">
-            Sign up
+            {t("login.createManagerAccount")}
           </Link>
         </AuthFootnote>
       ) : (

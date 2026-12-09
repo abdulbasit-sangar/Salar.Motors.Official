@@ -118,7 +118,9 @@
     "loadErrorTitle": "Couldn't load this listing",
     "noChanges": "No changes to save.",
     "save": "Save Changes",
-    "sections": { "imagesStatus": "Images & status" },
+    "sections": {
+      "imagesStatus": "Images & status"
+    },
     "success": "“{{title}}” updated successfully.",
     "title": "Edit Vehicle"
   },
@@ -199,7 +201,11 @@
     "lastLogin": "Last login: {{date}}",
     "never": "Never",
     "subtitle": "View and manage sub-admin accounts. Only superadmins can activate, deactivate, or delete a manager.",
-    "title": "Managers"
+    "title": "Managers",
+    "pending": "Pending approval",
+    "unverified": "Email unverified",
+    "verifyFirstHint": "This manager must verify their email before activation.",
+    "activatedOn": "Activated: {{date}}"
   },
   "row": {
     "available": "Available",

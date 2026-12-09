@@ -171,13 +171,11 @@ export const AppRouter = () => (
             </GuestOnlyRoute>
           }
         />
+        {/* Pending managers are signed in, so this page cannot be
+            guest-only; it handles guest, pending and active itself. */}
         <Route
           path="/manager/pending"
-          element={
-            <GuestOnlyRoute>
-              {withSuspense(<ManagerPendingPage />)}
-            </GuestOnlyRoute>
-          }
+          element={withSuspense(<ManagerPendingPage />)}
         />
         <Route
           path="/manager/forgot-password"

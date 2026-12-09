@@ -47,6 +47,14 @@ const adminSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    // When a superadmin first activated this account. This is what
+    // distinguishes "pending" (verified manager, never activated) from
+    // "deactivated" (was activated, later switched off) — isActive alone
+    // cannot tell them apart. Set on activation; never cleared.
+    activatedAt: {
+      type: Date,
+      default: null,
+    },
     // SECURITY FIX: Incremented on logout, password change, password
     // reset and deactivation. verifyJWT rejects access tokens whose
     // tokenVersion does not match, so those events now revoke access
@@ -82,6 +90,27 @@ adminSchema.methods.isPasswordCorrect = async function (candidatePassword) {
   return await bcrypt.compare(candidatePassword, this.password);
 };
 
+/**
+ * The four account states, derived from the stored fields:
+ * - "unverified":  email not yet confirmed via OTP — no session.
+ * - "pending":     verified manager, never activated — restricted
+ *                  session only (can sign in, cannot use manager tools).
+ * - "active":      fully enabled account.
+ * - "deactivated": was activated, then switched off — no session.
+ * A superadmin is never pending: an inactive superadmin is deactivated.
+ * Pure function on a plain object so it also works on lean() results.
+ */
+export const accountStatusFor = (doc) => {
+  if (!doc || !doc.emailVerified) return "unverified";
+  if (doc.isActive) return "active";
+  if (doc.role === "superadmin") return "deactivated";
+  return doc.activatedAt ? "deactivated" : "pending";
+};
+
+adminSchema.methods.getAccountStatus = function () {
+  return accountStatusFor(this);
+};
+
 adminSchema.methods.toPublicJSON = function () {
   return {
     _id: this._id,
@@ -90,10 +119,27 @@ adminSchema.methods.toPublicJSON = function () {
     role: this.role,
     isActive: this.isActive,
     emailVerified: this.emailVerified,
+    accountStatus: accountStatusFor(this),
+    activatedAt: this.activatedAt ?? null,
     lastLogin: this.lastLogin,
     createdAt: this.createdAt,
   };
 };
+
+// Exactly one superadmin may ever exist. The partial index makes the
+// one-time registration race-safe at the database level: a second
+// superadmin insert fails with duplicate-key (11000) instead of
+// silently creating a second main admin. If a legacy database somehow
+// holds two superadmins, this index will fail to build — resolve that
+// before deploying (see scripts/backfill-manager-activation.mjs).
+adminSchema.index(
+  { role: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { role: "superadmin" },
+    name: "single_superadmin",
+  },
+);
 
 const Admin = mongoose.model("Admin", adminSchema);
 

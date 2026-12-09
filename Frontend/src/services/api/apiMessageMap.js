@@ -63,6 +63,12 @@ export const EXACT = {
   "Refresh token is not valid for this session": "refreshSessionMismatch",
   "You can only manage your own listings": "ownListingsOnly",
   "Registration could not be completed with these details": "registrationFailed",
+  // Manager account lifecycle (pending restricted session).
+  "Your account is pending approval. Listings stay disabled until an admin activates your account.":
+    "accountPending",
+  "Your account has been deactivated. Please contact the main admin.":
+    "accountDeactivated",
+  "Manager must verify their email before activation": "managerNotVerified",
 };
 
 // [regex, key, params-from-match]

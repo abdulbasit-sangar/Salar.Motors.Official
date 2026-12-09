@@ -22,8 +22,14 @@ export default function RegisterPage() {
   const toast = useToast();
   const navigate = useNavigate();
 
-  const [form, setForm] = useState({ username: "", email: "", password: "" });
+  const [form, setForm] = useState({
+    username: "",
+    email: "",
+    password: "",
+    setupToken: "",
+  });
   const [showPassword, setShowPassword] = useState(false);
+  const [showSetupToken, setShowSetupToken] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [alreadySetUp, setAlreadySetUp] = useState(false);
@@ -49,10 +55,14 @@ export default function RegisterPage() {
       navigate("/admin/dashboard", { replace: true });
     } catch (err) {
       const parsed = parseApiError(err);
-      // Backend enforces one-time registration — status 403 with this message
-      // means an admin already exists, so point the person to Login instead
-      // of just showing a generic error.
-      if (parsed.status === 403) {
+      // Route on the backend's machine-readable code: a wrong setup
+      // token belongs on its own field, an existing superadmin points
+      // to Login, and a disabled setup explains itself as a form error.
+      if (parsed.code === "SETUP_TOKEN_INVALID") {
+        setFieldErrors((prev) => ({ ...prev, setupToken: parsed.message }));
+        return;
+      }
+      if (parsed.code === "ADMIN_ALREADY_EXISTS") {
         setAlreadySetUp(true);
       }
       setFormError(parsed.errors.length ? parsed.errors : [parsed.message]);
@@ -122,6 +132,29 @@ export default function RegisterPage() {
               aria-label={showPassword ? t("common.hidePassword") : t("common.showPassword")}
             >
               {showPassword ? <EyeOffIcon className="h-[18px] w-[18px]" /> : <EyeIcon className="h-[18px] w-[18px]" />}
+            </button>
+          </div>
+          <div className="relative">
+            <Input
+              label={t("register.setupToken")}
+              type={showSetupToken ? "text" : "password"}
+              autoComplete="off"
+              hint={
+                !fieldErrors.setupToken ? t("register.setupTokenHint") : undefined
+              }
+              required
+              value={form.setupToken}
+              onChange={updateField("setupToken")}
+              error={fieldErrors.setupToken}
+              className="pe-12"
+            />
+            <button
+              type="button"
+              onClick={() => setShowSetupToken((prev) => !prev)}
+              className="absolute end-3.5 top-[22px] h-11 flex items-center justify-center text-ash hover:text-bone transition-colors focus:outline-none"
+              aria-label={showSetupToken ? t("common.hidePassword") : t("common.showPassword")}
+            >
+              {showSetupToken ? <EyeOffIcon className="h-[18px] w-[18px]" /> : <EyeIcon className="h-[18px] w-[18px]" />}
             </button>
           </div>
 

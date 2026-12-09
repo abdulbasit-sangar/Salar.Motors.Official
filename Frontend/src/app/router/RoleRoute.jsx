@@ -38,5 +38,12 @@ export const RoleRoute = ({ allowedRoles, loginPath, children }) => {
     return <Navigate to={ownDashboard} replace />;
   }
 
+  if (admin?.role === "manager" && admin?.accountStatus === "pending") {
+    // Signed in, but not yet activated: the pending screen is their
+    // only home until a superadmin activates the account. The backend
+    // enforces the same restriction on every business route.
+    return <Navigate to="/manager/pending" replace />;
+  }
+
   return children;
 };

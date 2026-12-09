@@ -19,7 +19,7 @@ export const validateLoginForm = ({ email, password }) => {
   return errors;
 };
 
-export const validateRegisterForm = ({ username, email, password }) => {
+export const validateRegisterForm = ({ username, email, password, setupToken }) => {
   const errors = {};
   if (!username?.trim()) errors.username = tv("username.required");
   else if (username.trim().length < 3)
@@ -34,6 +34,8 @@ export const validateRegisterForm = ({ username, email, password }) => {
   if (!password) errors.password = tv("password.required");
   else if (password.length < 8)
     errors.password = tv("password.min", { min: 8 });
+
+  if (!setupToken?.trim()) errors.setupToken = tv("setupToken.required");
 
   return errors;
 };

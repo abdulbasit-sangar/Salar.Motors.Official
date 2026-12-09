@@ -17,6 +17,7 @@ import {
 import {
   verifyJWT,
   requireRole,
+  requireActiveAccount,
 } from "../middlewares/auth.middleware.js";
 
 import {
@@ -121,6 +122,7 @@ router.get(
 router.patch(
   "/change-password",
   verifyJWT,
+  requireActiveAccount,
   validateChangePassword,
   changePassword,
 );

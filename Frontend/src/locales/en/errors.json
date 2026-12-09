@@ -64,6 +64,8 @@
     "reorderInvalid": "The image order is not valid. Please reload the page and try again.",
     "idempotencyKeyRequired": "Your request could not be verified. Please reload the page and try again.",
     "dbConnection": "We lost the connection to the database while saving. Nothing was saved for this attempt — please check Manage Listings, and try again if your listing isn't there.",
-    "managerEmailFailed": "The manager account was created, but the verification email could not be sent. Please try “Resend OTP” again later or contact the site owner."
+    "managerEmailFailed": "The manager account was created, but the verification email could not be sent. Please try “Resend OTP” again later or contact the site owner.",
+    "accountPending": "Your account is pending approval. Listings stay disabled until an admin activates your account.",
+    "managerNotVerified": "This manager must verify their email before activation."
   }
 }

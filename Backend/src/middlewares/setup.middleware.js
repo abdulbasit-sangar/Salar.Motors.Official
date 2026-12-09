@@ -22,16 +22,20 @@ export const requireSetupToken = (req, res, next) => {
       new ApiError(
         503,
         "Admin setup is disabled until ADMIN_SETUP_TOKEN is configured",
+        [],
+        "SETUP_DISABLED",
       ),
     );
   }
 
   if (configuredToken.length < 32) {
-    return next(new ApiError(503, "Admin setup token is misconfigured"));
+    return next(
+      new ApiError(503, "Admin setup token is misconfigured", [], "SETUP_DISABLED"),
+    );
   }
 
   if (!tokensMatch(suppliedToken, configuredToken)) {
-    return next(new ApiError(403, "Invalid admin setup token"));
+    return next(new ApiError(403, "Invalid admin setup token", [], "SETUP_TOKEN_INVALID"));
   }
 
   next();

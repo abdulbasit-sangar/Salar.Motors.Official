@@ -13,13 +13,22 @@ import {
 
 // ─── Superadmin session ─────────────────────────────────────────────────────
 
-// POST /api/admin/register — one-time only, backend rejects if an admin exists
-export const registerAdmin = async ({ username, email, password }) => {
-  const { data } = await adminSession.instance.post("/admin/register", {
-    username,
-    email,
-    password,
-  });
+// POST /api/admin/register — one-time only, backend rejects if a
+// superadmin exists. The setup token proves the caller owns the
+// deployment (it must match ADMIN_SETUP_TOKEN in the backend env); it
+// travels in a header and is never stored anywhere.
+export const registerAdmin = async ({ username, email, password, setupToken }) => {
+  const { data } = await adminSession.instance.post(
+    "/admin/register",
+    {
+      username,
+      email,
+      password,
+    },
+    {
+      headers: { "X-Admin-Setup-Token": setupToken },
+    },
+  );
   adminSession.setAccessToken(data.data.accessToken);
   return data.data.admin;
 };
@@ -104,7 +113,9 @@ export const fetchManagerMe = async () => {
 
 // POST /api/managers/register — public. Creates an INACTIVE manager.
 // Email verification alone does not activate it; a superadmin must
-// activate it before login works (see ManagerPendingPage).
+// activate it before listings unlock (see ManagerPendingPage).
+// Re-registering an unverified email returns resumed: true with a
+// fresh code instead of an error.
 export const registerManager = async ({
   username,
   email,
@@ -120,12 +131,17 @@ export const registerManager = async ({
   return data.data;
 };
 
-// POST /api/managers/verify-email — public.
+// POST /api/managers/verify-email — public. On success the backend
+// signs the manager into their restricted pending account, so store
+// the access token like a login would.
 export const verifyManagerEmail = async ({ email, otp }) => {
   const { data } = await managerSession.instance.post("/managers/verify-email", {
     email,
     otp,
   });
+  if (data.data?.accessToken) {
+    managerSession.setAccessToken(data.data.accessToken);
+  }
   return data.data;
 };
 

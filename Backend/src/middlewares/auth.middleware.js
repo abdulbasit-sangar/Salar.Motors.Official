@@ -1,5 +1,5 @@
 import jwt from "jsonwebtoken";
-import Admin from "../models/admin.model.js";
+import Admin, { accountStatusFor } from "../models/admin.model.js";
 import { ApiError } from "../utils/apiHelpers.js";
 import { asyncHandler } from "../utils/apiHelpers.js";
 
@@ -7,7 +7,10 @@ import { asyncHandler } from "../utils/apiHelpers.js";
  * verifyJWT — protects admin-only routes.
  * SECURITY FIXES:
  * - Pins algorithms to HS256 (no alg confusion).
- * - Re-checks isActive AND emailVerified on every request.
+ * - Re-checks the account status on every request: unverified and
+ *   deactivated accounts are refused; pending managers authenticate
+ *   (their restricted session) and are then held back by
+ *   requireActiveAccount on business routes.
  * - Re-checks tokenVersion: password change, reset, logout and
  *   deactivation increment tokenVersion, which instantly revokes
  *   previously issued access tokens (previously they lived up to 15m).
@@ -40,12 +43,16 @@ export const verifyJWT = asyncHandler(async (req, res, next) => {
   if (!admin) {
     throw new ApiError(401, "Admin account not found");
   }
-  if (!admin.isActive) {
-    throw new ApiError(403, "Admin account has been deactivated");
+  const status = accountStatusFor(admin);
+  if (status === "unverified") {
+    throw new ApiError(403, "Admin email has not been verified", [], "EMAIL_NOT_VERIFIED");
   }
-  if (!admin.emailVerified) {
-    throw new ApiError(403, "Admin email has not been verified");
+  if (status === "deactivated") {
+    throw new ApiError(403, "Admin account has been deactivated", [], "ACCOUNT_DEACTIVATED");
   }
+  // "pending" and "active" authenticate here. Because the status is
+  // re-read from the database on every request, activation (or
+  // deactivation) takes effect immediately, without a new login.
   // tokenVersion is 0 for accounts created before this fix.
   const tokenVersion = admin.tokenVersion ?? 0;
   if (decoded.tokenVersion !== undefined && decoded.tokenVersion !== tokenVersion) {
@@ -57,8 +64,34 @@ export const verifyJWT = asyncHandler(async (req, res, next) => {
   // tokenVersion to 1 in a one-off migration and require the field above.
 
   req.admin = admin.toPublicJSON();
+  req.accountStatus = status;
   next();
 });
+
+/**
+ * requireActiveAccount — MUST be used after verifyJWT.
+ * Lets only fully active accounts through. A pending manager's session
+ * may reach /me, /logout and /refresh, but every business route
+ * (listings, dashboard data, password change) sits behind this guard,
+ * so "pending" is enforced by the server, not just hidden in the UI.
+ */
+export const requireActiveAccount = (req, res, next) => {
+  if (!req.admin) {
+    throw new ApiError(401, "Authentication required");
+  }
+  if (req.accountStatus === "pending") {
+    throw new ApiError(
+      403,
+      "Your account is pending approval. Listings stay disabled until an admin activates your account.",
+      [],
+      "ACCOUNT_PENDING",
+    );
+  }
+  if (req.accountStatus === "deactivated") {
+    throw new ApiError(403, "Admin account has been deactivated", [], "ACCOUNT_DEACTIVATED");
+  }
+  next();
+};
 
 /**
  * requireRole — MUST be used after verifyJWT.

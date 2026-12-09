@@ -295,7 +295,7 @@ export const apiClient = {
 
 export const parseApiError = (error) => {
   if (error?.response?.data) {
-    const { message, errors } = error.response.data;
+    const { message, errors, code } = error.response.data;
 
     return {
       message: message
@@ -307,6 +307,10 @@ export const parseApiError = (error) => {
         : [],
 
       status: error.response.status,
+      // Machine-readable backend code (e.g. EMAIL_NOT_VERIFIED,
+      // ACCOUNT_PENDING) so pages can route on it instead of guessing
+      // from the status alone.
+      code: code || null,
     };
   }
 
@@ -315,6 +319,7 @@ export const parseApiError = (error) => {
       message: i18n.t("server.network", { ns: "errors" }),
       errors: [],
       status: null,
+      code: null,
     };
   }
 
@@ -324,5 +329,6 @@ export const parseApiError = (error) => {
       i18n.t("server.unexpected", { ns: "errors" }),
     errors: [],
     status: null,
+    code: null,
   };
 };

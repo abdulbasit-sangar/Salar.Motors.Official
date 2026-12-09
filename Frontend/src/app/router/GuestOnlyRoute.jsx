@@ -18,6 +18,9 @@ export const GuestOnlyRoute = ({ children }) => {
   }
 
   if (isAuthenticated) {
+    if (admin?.role === "manager" && admin?.accountStatus === "pending") {
+      return <Navigate to="/manager/pending" replace />;
+    }
     const dashboard =
       admin?.role === "manager" ? "/manager/dashboard" : "/admin/dashboard";
     return <Navigate to={dashboard} replace />;

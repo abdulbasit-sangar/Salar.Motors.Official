@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isolateLtr } from "../../../shared/utils/format.js";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useToast } from "../../../store/ui/ToastContext.jsx";
+import { useAuth } from "../../../store/auth/AuthContext.jsx";
 import { Input } from "../../../shared/components/Input.jsx";
 import { Button } from "../../../shared/components/Button.jsx";
 import { EyeIcon, EyeOffIcon } from "../../../shared/components/icons.jsx";
@@ -37,12 +38,21 @@ export default function ManagerRegisterPage() {
   const { t } = useTranslation("auth");
   const toast = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
+  const { completeManagerVerification } = useAuth();
+
+  // Arriving from the login page with an unverified account: open the
+  // verify step directly, with Resend available immediately.
+  const verifyEmailFromLogin =
+    typeof location.state?.verifyEmail === "string"
+      ? location.state.verifyEmail
+      : "";
 
   // step: "register" -> "verify" (then /manager/pending after the code checks out)
-  const [step, setStep] = useState("register");
+  const [step, setStep] = useState(verifyEmailFromLogin ? "verify" : "register");
   const [form, setForm] = useState({
     username: "",
-    email: "",
+    email: verifyEmailFromLogin,
     password: "",
     confirmPassword: "",
   });
@@ -104,7 +114,11 @@ export default function ManagerRegisterPage() {
       // The account exists even when the email could not be sent
       // (emailSent === false): still move to the verify step, where
       // Resend OTP is available, instead of stranding the manager here.
-      if (result?.emailSent === false) {
+      // resumed means an earlier unverified registration was continued
+      // with a fresh code rather than creating a duplicate account.
+      if (result?.resumed) {
+        toast.info(t("manager.resumed"));
+      } else if (result?.emailSent === false) {
         toast.info(t("manager.emailNotSent"));
       } else {
         toast.success(t("manager.created"));
@@ -113,6 +127,14 @@ export default function ManagerRegisterPage() {
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
     } catch (err) {
       const parsed = parseApiError(err);
+      if (parsed.status === 409) {
+        // The email already belongs to a verified account (or the main
+        // admin). Point at the two ways forward — sign in, or get a
+        // fresh code if verification was never finished — instead of
+        // leaving a bare error on the form.
+        setShowResend(true);
+        setResendEmail(form.email.trim().toLowerCase());
+      }
       setFormError(parsed.errors.length ? parsed.errors : [parsed.message]);
     } finally {
       setSubmitting(false);
@@ -129,12 +151,16 @@ export default function ManagerRegisterPage() {
 
     setSubmitting(true);
     try {
-      await apiVerifyManagerEmail({ email: form.email.trim().toLowerCase(), otp: otp.trim() });
+      const result = await apiVerifyManagerEmail({ email: form.email.trim().toLowerCase(), otp: otp.trim() });
       toast.success(t("manager.verified"));
-      // Verified, but NOT active yet: a superadmin must activate the
-      // account first. Send the manager to the pending screen — the
-      // only thing they should see until activation — with their email
-      // so it can show a personal message (and survive a refresh).
+      // Verification signs the manager into their pending account: the
+      // backend issued a restricted session with this response. Sync
+      // it into auth state, then show the pending account home. The
+      // email is also kept in sessionStorage so the page can still
+      // greet a guest (e.g. after the session expires).
+      if (result?.admin) {
+        completeManagerVerification(result.admin);
+      }
       sessionStorage.setItem("managerPendingEmail", form.email.trim().toLowerCase());
       navigate("/manager/pending", {
         replace: true,
@@ -142,6 +168,11 @@ export default function ManagerRegisterPage() {
       });
     } catch (err) {
       const parsed = parseApiError(err);
+      if (parsed.code === "EMAIL_ALREADY_VERIFIED") {
+        toast.info(parsed.message);
+        navigate("/manager/login", { replace: true });
+        return;
+      }
       setFormError(parsed.errors.length ? parsed.errors : [parsed.message]);
     } finally {
       setSubmitting(false);
@@ -278,6 +309,9 @@ export default function ManagerRegisterPage() {
           {showResend && (
             <AuthCardPanel>
               <form onSubmit={handleResendEntry} className="space-y-4" noValidate>
+                <p className="text-sm text-ash leading-relaxed">
+                  {t("manager.resendHint")}
+                </p>
                 <AuthFormError messages={formError} />
                 <Input
                   label={t("common.email")}

@@ -25,6 +25,18 @@ const AuthContext = createContext(null);
 export const dashboardPathForRole = (role) =>
   role === "manager" ? "/manager/dashboard" : "/admin/dashboard";
 
+// Where a signed-in account belongs: a pending manager's home is the
+// pending screen (their dashboard tools stay disabled until a
+// superadmin activates the account).
+export const homePathForUser = (user) => {
+  if (user?.role === "manager") {
+    return user.accountStatus === "pending"
+      ? "/manager/pending"
+      : "/manager/dashboard";
+  }
+  return "/admin/dashboard";
+};
+
 export const loginPathForRole = (role) =>
   role === "manager" ? "/manager/login" : "/admin/login";
 
@@ -110,6 +122,19 @@ const useRoleSession = ({ session, api }) => {
     setStatus(me ? "authenticated" : "guest");
   }, []);
 
+  // Re-reads the profile so account-status changes (a superadmin
+  // activating a pending manager) show up without a re-login.
+  const refreshUser = useCallback(async () => {
+    try {
+      const me = await api.me();
+      setUser(me);
+      setStatus("authenticated");
+      return me;
+    } catch {
+      return null;
+    }
+  }, [api]);
+
   return useMemo(
     () => ({
       user,
@@ -119,8 +144,9 @@ const useRoleSession = ({ session, api }) => {
       login,
       logout,
       syncUser,
+      refreshUser,
     }),
-    [user, status, login, logout, syncUser],
+    [user, status, login, logout, syncUser, refreshUser],
   );
 };
 
@@ -182,12 +208,28 @@ export const useAuth = () => {
     [ctx],
   );
 
+  // Manager email verification signs the manager into their pending
+  // account on the backend; sync that session here so route guards see
+  // the pending manager immediately.
+  const completeManagerVerification = useCallback(
+    (me) => {
+      ctx.manager.syncUser(me);
+    },
+    [ctx],
+  );
+
   return useMemo(
     () => ({
       admin: session.user,
       status: session.status,
       isAuthenticated: session.isAuthenticated,
       isChecking: session.isChecking,
+      accountStatus: session.user?.accountStatus || null,
+      isPendingManager:
+        session.user?.role === "manager" &&
+        session.user?.accountStatus === "pending",
+      refreshUser: session.refreshUser,
+      completeManagerVerification,
       // Role-specific login. The backend enforces the role and issues no
       // tokens on a role mismatch, so a manager cannot use the admin login
       // (or vice versa) even with a correct password.
@@ -198,11 +240,11 @@ export const useAuth = () => {
       login: ctx.superadmin.login,
       register,
       logout: session.logout,
-      dashboardPath: dashboardPathForRole(session.user?.role),
+      dashboardPath: homePathForUser(session.user),
       // Escape hatches for components that genuinely need both sessions.
       superadminSession: ctx.superadmin,
       managerSession: ctx.manager,
     }),
-    [ctx, session, loginAs, register],
+    [ctx, session, loginAs, register, completeManagerVerification],
   );
 };
